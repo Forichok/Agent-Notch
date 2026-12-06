@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- GLM agents in ZCode (Z.ai) are in the notch: working, waiting, done or interrupted, with the model, the project and the subagents under their parent. Sessions come from ZCode's own store, `~/.zcode/cli/db/db.sqlite`, opened read-only for one read at a time. A double-click opens the project folder in ZCode.
+- **Install ZCode hooks** in the wing menu and in Settings → Connection, shown only where ZCode is installed. A permission request from ZCode appears in the notch, and Allow or Deny goes back to it. The entry goes into `hooks.events` of `~/.zcode/cli/config.json` and turns on `hooks.enabled`; the file as it was stays as `config.json.agents-notch-backup`, and removing the hooks turns the switch back off if it was off. ZCode opens its own permission window at the same time; the first answer counts.
+- A GLM mark wherever the other two have one: the letter Z, a glyph from the ZCode icon, a diamond among the dots and a third shape in each of the 13 themes. Settings → List has a GLM switch under whose agents to show.
+- `notch-hook doctor` ends the GLM line with whether ZCode's session store could be read. `ZCODE_STORAGE_DIR` moves both the store and the hooks file.
+
+Not yet for GLM: the agent card (prompts, log, context, cost), ZCode skills in the Skills tab, plan limits, questions and plans from the notch, “Always allow”, and a resident in the agents' house.
+
 ## [0.7.0] - 2026-10-24
 
 ### Added
