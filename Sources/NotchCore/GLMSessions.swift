@@ -19,12 +19,11 @@ public final class GLMSessions: @unchecked Sendable {
     /// Why the last read failed, for the connection report. Nil after a successful one.
     public private(set) var lastError: String?
 
-    /// ZCode runs the tools of one answer one after another: the next is `pending` for as long as the one before it
-    /// runs. A tool that waits for the person is pending too, with nothing else moving, so a pause of this many
-    /// seconds tells the two apart.
+    /// Only for a store without `tool_usage`, an older ZCode: there a tool that was scheduled and never started, with
+    /// nothing else moving for this many seconds, is taken for a call that waits for the person.
     static let permissionWait: Double = 2
-    /// The newest parts of a session: enough to hold every tool of one parallel batch.
-    static let recentParts = 12
+    /// The newest parts of a session, newest first: its live tools are among them, and only their inputs are carried over.
+    static let recentParts = 64
 
     /// The columns each statement names. Without one of these nothing can be read.
     static let columns: [(table: String, names: [String])] = [
@@ -34,6 +33,9 @@ public final class GLMSessions: @unchecked Sendable {
     ]
     /// The reasoning level is read from `session_entry` when ZCode keeps that table, else from the prompt rows.
     static let entryColumns: [(table: String, names: [String])] = [("session_entry", ["session_id", "type", "time_created", "data"])]
+    /// `tool_usage` says of each call whether ZCode is waiting for the person to let it run. A store without the table
+    /// is read without that mark.
+    static let usageColumns = (table: "tool_usage", names: ["session_id", "tool_call_id", "approval_status"])
 
     private let config: ConfigRoots
 
@@ -95,6 +97,7 @@ public final class GLMSessions: @unchecked Sendable {
         try db.check(Self.columns)
         let entries = db.hasTable("session_entry")
         if entries { try db.check(Self.entryColumns) }
+        let usage = db.has(Self.usageColumns.table, Self.usageColumns.names)
         let previous = cached
         var rows: [SessionLog] = []
         var parents: Set<String> = []
@@ -118,8 +121,9 @@ public final class GLMSessions: @unchecked Sendable {
                 log.customTitle = LogText.clip(title) ?? (try? db.firstPrompt(id)).flatMap { LogText.clip($0) }
             }
             var parts: [Part] = []
-            try db.recentParts(id) { parts.append($0) }
-            Self.fill(&log, assistant: try db.lastAssistant(id), promptAt: try db.lastPrompt(id), parts: parts, outcome: outcome, now: now)
+            try db.recentParts(id, usage: usage) { parts.append($0) }
+            Self.fill(&log, assistant: try db.lastAssistant(id), promptAt: try db.lastPrompt(id), parts: parts, outcome: outcome,
+                      usage: usage, now: now)
             log.touch(updated)
             if log.effort == nil, let level = try db.reasoningLevel(id, entries: entries) { log.effort = Effort(level) }
             // The run starts with the person's prompt; a session without one starts when it was made.
@@ -154,6 +158,9 @@ public final class GLMSessions: @unchecked Sendable {
         var updated: Double
         /// Scheduled and not finished: starting, or waiting for the person.
         var live: Bool { status == "pending" || status == "running" }
+        /// ZCode asked the person whether this call may run and has no answer yet (`approval_status` is `requested`).
+        /// The call is `running` by then, so only `tool_usage` tells it from one that works.
+        var requested = false
     }
 
     struct Assistant {
@@ -162,8 +169,8 @@ public final class GLMSessions: @unchecked Sendable {
         var completed: Double?
     }
 
-    /// What one session's rows say, newest first in `parts`.
-    static func fill(_ log: inout SessionLog, assistant: Assistant?, promptAt: Double?, parts: [Part], outcome: String?, now: Double) {
+    /// What one session's rows say, newest first in `parts`. `usage` is false for a store without `tool_usage`.
+    static func fill(_ log: inout SessionLog, assistant: Assistant?, promptAt: Double?, parts: [Part], outcome: String?, usage: Bool, now: Double) {
         log.model = assistant?.model
         log.turnStartedAt = promptAt
         log.lastAt = 0
@@ -174,20 +181,22 @@ public final class GLMSessions: @unchecked Sendable {
         // The outcome says how the last run ended. A prompt newer than the last answer opens a run that has no row yet.
         let newPrompt = (promptAt ?? 0) > (assistant?.completed ?? assistant?.created ?? 0)
         log.turnEnded = !busy && outcome != nil && !newPrompt
-        // A run that was stopped, or died with an error, did not finish its work.
-        log.interrupted = log.turnEnded && outcome != "completed"
+        // A run that was stopped, or died with an error, did not finish its work. Sessions older than the column have
+        // an empty outcome: never recorded, not interrupted.
+        log.interrupted = log.turnEnded && !(outcome ?? "").isEmpty && outcome != "completed"
         log.ask = nil
         log.activity = nil
         guard !log.turnEnded else { return }
         let running = live.contains { $0.status == "running" }
-        // The answer's row stays open while its tool waits for the person, so it says nothing; what has moved lately does.
+        // ZCode asks in its own window at the same time; without the hooks the notch only shows what it asks for.
+        // The oldest call held up is the one asked about; newer ones only wait for their turn behind it.
         let lastMove = parts.compactMap { $0.updated > 0 ? $0.updated : nil }.max() ?? 0
         let stalled = now - lastMove >= Self.permissionWait
+        let held = live.last(where: \.requested)
+            ?? (usage || running || !stalled ? nil : live.last(where: { $0.status == "pending" }))
         if live.contains(where: { $0.tool == "AskUserQuestion" }), let q = live.compactMap(\.question).first {
             log.ask = Loc.t("question: ", "вопрос: ") + (LogText.clip(q, 60) ?? "")
-        } else if !running, stalled, let p = live.last(where: { $0.status == "pending" }) {
-            // ZCode asks in its own window at the same time; without the hooks the notch only shows what it asks for.
-            // The oldest pending tool is the one held up; newer ones only wait for their turn behind it.
+        } else if let p = held {
             log.ask = ToolText.summary(p.tool, p.input)
         } else if let p = live.first(where: { $0.status == "running" }) ?? live.first {
             log.activity = ToolText.summary(p.tool, p.input)
@@ -233,6 +242,12 @@ private final class Database {
     func hasTable(_ name: String) -> Bool {
         guard let statement = try? Statement(db, "PRAGMA table_info(\(name))") else { return false }
         return (try? statement.step()) == true
+    }
+
+    /// True when the table is there with every column named. Unlike `check` a missing one is not an error: the table is
+    /// optional, and the reader goes without what it says.
+    func has(_ table: String, _ names: [String]) -> Bool {
+        hasTable(table) && (try? check([(table, names)])) != nil
     }
 
     /// Not-deleted, not-archived sessions, newest first.
@@ -281,12 +296,18 @@ private final class Database {
     }
 
     /// The newest tool parts, newest first. Only live ones need their input, so the large outputs are never carried over.
-    func recentParts(_ id: String, _ row: (GLMSessions.Part) -> Void) throws {
+    /// With `usage`, each is joined to its row of `tool_usage` by the call id, which says whether ZCode asked about it.
+    func recentParts(_ id: String, usage: Bool, _ row: (GLMSessions.Part) -> Void) throws {
+        let join = usage ? """
+            LEFT JOIN tool_usage u ON u.session_id = ?1 AND u.tool_call_id = json_extract(p.data, '$.callID')
+            """ : ""
+        let approval = usage ? ", u.approval_status" : ""
         let statement = try Statement(db, """
-            SELECT json_extract(data, '$.tool'), json_extract(data, '$.state.status'), json_extract(data, '$.state.input'),
-                   time_created, time_updated
-            FROM (SELECT data, time_created, time_updated FROM part WHERE session_id = ?1 ORDER BY rowid DESC LIMIT \(GLMSessions.recentParts))
-            WHERE json_extract(data, '$.type') = 'tool'
+            SELECT json_extract(p.data, '$.tool'), json_extract(p.data, '$.state.status'), json_extract(p.data, '$.state.input'),
+                   p.time_created, p.time_updated\(approval)
+            FROM (SELECT rowid, data, time_created, time_updated FROM part WHERE session_id = ?1 ORDER BY rowid DESC LIMIT \(GLMSessions.recentParts)) p
+            \(join)
+            WHERE json_extract(p.data, '$.type') = 'tool'
             """)
         statement.bind(1, id)
         while try statement.step() {
@@ -294,6 +315,7 @@ private final class Database {
             let input = statement.text(2).flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) }
             var part = GLMSessions.Part(tool: tool, status: status, input: input, question: nil,
                                         created: seconds(statement.int(3) ?? 0), updated: seconds(statement.int(4) ?? 0))
+            part.requested = usage && statement.text(5) == "requested"
             if tool == "AskUserQuestion", let questions = (input as? Rec)?["questions"] as? [Rec] {
                 part.question = questions.compactMap { $0["question"] as? String }.first
             }
@@ -338,8 +360,9 @@ private final class Database {
         log.cwd = statement.text(1)
         log.model = try lastAssistant(id)?.model
         log.effort = try reasoningLevel(id, entries: entries).flatMap { Effort($0) }
-        log.turnEnded = statement.text(4) != nil
-        log.interrupted = log.turnEnded && statement.text(4) != "completed"
+        let outcome = statement.text(4)
+        log.turnEnded = outcome != nil
+        log.interrupted = log.turnEnded && !(outcome ?? "").isEmpty && outcome != "completed"
         log.startedAt = seconds(statement.int(2) ?? 0)
         log.touch(seconds(statement.int(3) ?? 0))
         return log

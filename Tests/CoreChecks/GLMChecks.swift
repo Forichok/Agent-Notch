@@ -47,7 +47,8 @@ struct GLMChecks {
         XCTAssertEqual(working.startedAt, Store.now - 600)
         XCTAssertEqual(try XCTUnwrap(logs.first { $0.id == "s-working" }).turnStartedAt, Store.now - 600)
 
-        // A tool that waits for the person. Reminders stored as `user` rows are not the prompt.
+        // ZCode asked about a tool, which is `running` by then: only `tool_usage` tells it from one that works.
+        // Reminders stored as `user` rows are not the prompt.
         let permission = try XCTUnwrap(a["s-permission"])
         XCTAssertEqual(permission.state, .waiting)
         XCTAssertEqual(permission.ask, "Bash · rm -rf dist build")
@@ -56,11 +57,11 @@ struct GLMChecks {
         XCTAssertTrue(permission.isLight)
         XCTAssertEqual(permission.project, "beta")
 
-        // Scheduled half a second ago: still starting up, not yet a question to the person.
+        // Scheduled, and nobody was asked: it counts as working, however long it stays that way.
         XCTAssertEqual(a["s-fresh"]?.state, .working)
         XCTAssertNil(a["s-fresh"]?.ask)
         XCTAssertEqual(a["s-fresh"]?.activity, "Bash · ls -la")
-        XCTAssertEqual(agents(store.read(now: Store.now + 3), now: Store.now + 3)["s-fresh"]?.state, .waiting)
+        XCTAssertEqual(agents(store.read(now: Store.now + 30), now: Store.now + 30)["s-fresh"]?.state, .working)
 
         // A question is answered in ZCode's own window; the notch says which one is open.
         XCTAssertEqual(a["s-question"]?.state, .waiting)
@@ -107,12 +108,24 @@ struct GLMChecks {
         // A draft has no project, and deleted, archived and old sessions are not listed.
         XCTAssertNil(a["s-draft"]?.cwd)
         for id in ["s-deleted", "s-archived", "s-old"] { XCTAssertNil(a[id], id) }
+
+        // A store without `tool_usage`, an older ZCode: nothing tells a call that waits from one that works, so a call
+        // scheduled but never started, with nothing else moving for two seconds, is taken for a question.
+        try store.run("DROP TABLE tool_usage")
+        let older = agents(store.read())
+        XCTAssertEqual(older["s-permission"]?.state, .working)
+        XCTAssertEqual(older["s-permission"]?.activity, "Bash · rm -rf dist build")
+        XCTAssertEqual(older["s-fresh"]?.state, .working)
+        XCTAssertFalse(store.sessions.schemaChanged)
+        XCTAssertNil(store.sessions.lastError)
+        let later = agents(store.read(now: Store.now + 3), now: Store.now + 3)
+        XCTAssertEqual(later["s-fresh"]?.state, .waiting)
+        XCTAssertEqual(later["s-fresh"]?.ask, "Bash · ls -la")
     }
 
     /// The same session read again after ZCode moved it on: the row decides, the clock only ages a pending tool.
     func readerFollowsTheRun() throws {
         let store = try Store()
-        let sessions = store.sessions
         let before = store.read()
         let done = try XCTUnwrap(before.first { $0.id == "s-done" })
         XCTAssertEqual(done.lastAt, Store.now - 300)
@@ -131,11 +144,23 @@ struct GLMChecks {
         XCTAssertNil(reread.model)
         XCTAssertTrue(abs(reread.lastAt - (Store.now - 300)) < 0.01)
 
-        // The person allowed the call in ZCode: it runs, then the run completes.
+        // The outcome is written while the answer is still open or a call still runs: the run is not over until both are done.
         let ms = Int64(Store.now * 1000)
         try store.run(#"""
-            UPDATE part SET data = '{"type":"tool","callID":"call_3","tool":"Bash","state":{"status":"running","input":{"command":"rm -rf dist build"},"time":{"start":1}}}',
-                   time_updated = \#(ms - 9000) WHERE id = 'p-permission-bash';
+            UPDATE message SET data = json_set(data, '$.time.completed', \#(ms - 4500)) WHERE id = 'm-working-a2';
+            UPDATE session SET time_updated = \#(ms - 4000), last_outcome = 'completed' WHERE id = 's-working';
+            UPDATE session SET time_updated = \#(ms - 39000), last_outcome = 'completed' WHERE id = 's-streaming';
+            """#)
+        let unfinished = agents(store.read())
+        XCTAssertEqual(unfinished["s-working"]?.state, .working)
+        XCTAssertEqual(unfinished["s-working"]?.turnEnded, false)
+        XCTAssertEqual(unfinished["s-working"]?.activity, "Bash · swift build")
+        XCTAssertEqual(unfinished["s-streaming"]?.state, .working)
+        XCTAssertEqual(unfinished["s-streaming"]?.turnEnded, false)
+
+        // The person allowed the call in ZCode: it runs, then the run completes.
+        try store.run(#"""
+            UPDATE tool_usage SET approval_status = 'allowed' WHERE id = 'u-permission-bash';
             UPDATE session SET time_updated = \#(ms - 9000) WHERE id = 's-permission';
             """#)
         let running = try XCTUnwrap(agents(store.read())["s-permission"])
@@ -149,6 +174,7 @@ struct GLMChecks {
                    time_updated = \#(ms - 7500) WHERE id = 'p-permission-queued';
             UPDATE message SET data = json_set(data, '$.time.completed', \#(ms - 7000)) WHERE id = 'm-permission-a2';
             UPDATE session SET time_updated = \#(ms - 7000), last_outcome = 'completed' WHERE id = 's-permission';
+            UPDATE tool_usage SET approval_status = 'none', status = 'completed' WHERE session_id = 's-permission';
             """#)
         let finished = try XCTUnwrap(agents(store.read())["s-permission"])
         XCTAssertEqual(finished.state, .done)
@@ -166,6 +192,20 @@ struct GLMChecks {
         XCTAssertEqual(stopped.state, .done)
         XCTAssertEqual(stopped.interrupted, true)
         XCTAssertEqual(stopped.activity, SessionText.interrupted)
+
+        // A session from before the outcome column: the value was never recorded, and that is not an interruption.
+        try store.run(#"""
+            UPDATE session SET time_updated = \#(ms - 300), last_outcome = '' WHERE id = 's-fresh';
+            """#)
+        let legacy = try XCTUnwrap(agents(store.read())["s-fresh"])
+        XCTAssertEqual(legacy.state, .done)
+        XCTAssertEqual(legacy.interrupted, false)
+        XCTAssertNil(legacy.activity)
+        // The same for a parent older than the window, which is read without its rows.
+        try store.run("UPDATE session SET last_outcome = '' WHERE id = 's-coldparent'")
+        let cold = try XCTUnwrap(store.read().first { $0.id == "s-coldparent" })
+        XCTAssertEqual(cold.turnEnded, true)
+        XCTAssertEqual(cold.interrupted, false)
     }
 
     /// Reading changes nothing of what ZCode keeps, and a tick without a change reads nothing at all.
@@ -226,6 +266,16 @@ struct GLMChecks {
         XCTAssertTrue(store.read().isEmpty)
         XCTAssertTrue(store.sessions.schemaChanged)
         XCTAssertEqual(store.sessions.summary, "schema changed, not read")
+
+        // `tool_usage` is optional: without the column the reader names, calls are read as of an older ZCode, and
+        // a call ZCode asked about is not told from one that works.
+        let bare = try Store()
+        XCTAssertEqual(agents(bare.read())["s-permission"]?.state, .waiting)
+        try bare.run("ALTER TABLE tool_usage RENAME COLUMN approval_status TO approval")
+        XCTAssertEqual(agents(bare.read())["s-permission"]?.state, .working)
+        XCTAssertEqual(bare.read().count, 18)
+        XCTAssertFalse(bare.sessions.schemaChanged)
+        XCTAssertNil(bare.sessions.lastError)
     }
 
     /// The scanner adds ZCode's sessions to its list and watches their folder only where ZCode is.

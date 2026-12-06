@@ -5,8 +5,9 @@
 --
 -- Sessions and what they should read as:
 --   s-working      a Bash call is running                         → working, "Bash · swift build"
---   s-permission   a Bash call has waited for a person for 10 s    → waiting, "Bash · rm -rf dist build"
---   s-fresh        a Bash call was scheduled half a second ago     → working (too young to count as waiting)
+--   s-permission   ZCode asked about a Bash call ten seconds ago   → waiting, "Bash · rm -rf dist build"
+--   s-fresh        a Bash call was scheduled half a second ago     → working: nobody was asked
+--                     (waiting only in a store without `tool_usage`, after two seconds)
 --   s-question     AskUserQuestion is running                     → waiting, "question: …"
 --   s-streaming    the answer is being written, no tool is live    → working
 --   s-newprompt    a new prompt after a finished run               → working
@@ -59,10 +60,25 @@ CREATE TABLE session_entry (
   data text not null
 );
 
+-- One row per tool call. `approval_status` is `none` until ZCode asks the person, `requested` from then until they
+-- answer, and `allowed` or `denied` after.
+CREATE TABLE tool_usage (
+  id text primary key,
+  session_id text not null references session(id) on delete cascade,
+  tool_call_id text not null,
+  tool_name text not null,
+  approval_status text,
+  status text not null check(status in ('running', 'completed', 'error', 'cancelled')),
+  started_at integer not null,
+  first_output_at integer,
+  completed_at integer
+);
+
 CREATE INDEX message_session_time_created_id_idx on message(session_id, time_created, id);
 CREATE INDEX part_session_idx on part(session_id);
 CREATE INDEX session_entry_session_type_idx on session_entry(session_id, type);
 CREATE INDEX session_parent_idx on session(parent_id);
+CREATE UNIQUE INDEX tool_usage_session_tool_call_idx on tool_usage(session_id, tool_call_id);
 
 INSERT INTO session (id, project_id, parent_id, directory, title, time_created, time_updated, last_outcome) VALUES
   ('s-working',    'p1', NULL,                        '/work/alpha', 'Add GLM support',  __NOW__ - 600000, __NOW__ - 5000,  NULL),
@@ -109,8 +125,9 @@ INSERT INTO session_entry (id, session_id, type, time_created, time_updated, dat
   ('e-working-model', 's-working', 'runtime/model_selection', __NOW__ - 600000, __NOW__ - 600000,
    '{"modelSelection":{"providerId":"glm","modelId":"GLM-5.4","options":{"reasoningLevel":"high"}}}');
 
--- s-permission: no title, so the first prompt names it. The first Bash call has waited for a person for ten seconds;
--- a second one is queued behind it, newer, and is not what the person is asked about.
+-- s-permission: no title, so the first prompt names it. Ten seconds ago ZCode asked about the first Bash call, which is
+-- `running` already and marked in `tool_usage`; a second one is queued behind it, newer, and is not what the person is
+-- asked about.
 INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES
   ('m-permission-prompt', 's-permission', __NOW__ - 300000, __NOW__ - 300000,
    '{"role":"user","time":{"created":__NOW__ - 300000},"semantics":{"kind":"user_prompt"}}'),
@@ -126,11 +143,14 @@ INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) 
   ('p-permission-text', 'm-permission-prompt', 's-permission', __NOW__ - 300000, __NOW__ - 300000,
    '{"type":"text","text":"check the build","time":{"start":__NOW__ - 300000,"end":__NOW__ - 300000}}'),
   ('p-permission-bash', 'm-permission-a2', 's-permission', __NOW__ - 10000, __NOW__ - 10000,
-   '{"type":"tool","callID":"call_3","tool":"Bash","state":{"status":"pending","input":{"command":"rm -rf dist build"}}}'),
+   '{"type":"tool","callID":"call_3","tool":"Bash","state":{"status":"running","input":{"command":"rm -rf dist build"},"time":{"start":__NOW__ - 10000}}}'),
   ('p-permission-queued', 'm-permission-a2', 's-permission', __NOW__ - 9000, __NOW__ - 9000,
    '{"type":"tool","callID":"call_3b","tool":"Bash","state":{"status":"pending","input":{"command":"npm run build"}}}');
+INSERT INTO tool_usage (id, session_id, tool_call_id, tool_name, approval_status, status, started_at) VALUES
+  ('u-permission-bash',   's-permission', 'call_3',  'Bash', 'requested', 'running', __NOW__ - 10000),
+  ('u-permission-queued', 's-permission', 'call_3b', 'Bash', 'none',      'running', __NOW__ - 9000);
 
--- s-fresh: scheduled half a second ago.
+-- s-fresh: scheduled half a second ago, and nobody was asked about it.
 INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES
   ('m-fresh-prompt', 's-fresh', __NOW__ - 20000, __NOW__ - 20000,
    '{"role":"user","time":{"created":__NOW__ - 20000},"semantics":{"kind":"user_prompt"}}'),
@@ -139,6 +159,8 @@ INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES
 INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES
   ('p-fresh-bash', 'm-fresh-a1', 's-fresh', __NOW__ - 500, __NOW__ - 500,
    '{"type":"tool","callID":"call_4","tool":"Bash","state":{"status":"pending","input":{"command":"ls -la"}}}');
+INSERT INTO tool_usage (id, session_id, tool_call_id, tool_name, approval_status, status, started_at) VALUES
+  ('u-fresh-bash', 's-fresh', 'call_4', 'Bash', 'none', 'running', __NOW__ - 500);
 
 -- s-question: a question the person answers in ZCode's own window.
 INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES

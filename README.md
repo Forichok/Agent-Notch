@@ -166,7 +166,7 @@ Agent Notch uses `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `ZCODE_STORAGE_DIR` from 
 
 **Why Accessibility?** To shrink the wing when a menu reaches it and to press ⌘V when you paste a prompt. Nothing else.
 
-**Where do the ZCode hooks go?** Into `hooks.events` of `~/.zcode/cli/config.json`. ZCode runs hooks from that file only with `hooks.enabled` on, so the first install turns it on. The file as it was stays next to it as `config.json.agents-notch-backup`; removing the hooks turns the switch back off if it was off.
+**Where do the ZCode hooks go?** Into `hooks.events` of `~/.zcode/cli/config.json`. ZCode runs hooks from that file only with `hooks.enabled` on, so the first install turns it on. The file as it was stays next to it as `config.json.agents-notch-backup`; removing the hooks turns the switch back off if it was off. The hooks reach the sessions opened after the install; a session that was already open sends none.
 
 **What is missing for GLM?** The agent card (prompts, log, context, cost), ZCode skills in the Skills tab, plan limits, “Always allow”, and a resident in the agents' house.
 
