@@ -78,11 +78,13 @@ public struct ConnectionReport: Sendable {
         if vendor == .codex { result.append((Loc.t("Codex waits for trust", "Codex ждёт доверия"), waitsForTrust)) }
         return result
     }
-    public static func doctor(installer: HookInstaller = HookInstaller()) -> String {
-        [Vendor.claude, .codex].map { vendor in
+    /// One line per vendor. For GLM the last field says whether ZCode's session store could be read.
+    public static func doctor(installer: HookInstaller = HookInstaller(), sessions: GLMSessions? = nil) -> String {
+        Vendor.allCases.map { vendor in
             let report = read(vendor, installer: installer)
             func yes(_ value: Bool) -> String { value ? "yes" : "no" }
-            return "\(vendor.rawValue): config written: \(yes(report.configWritten)); helper alive: \(yes(report.helperAlive)); first hook received: \(yes(report.firstHookAt != nil)); Codex waits for trust: \(yes(report.waitsForTrust))\n  \(report.status). \(report.hint)" + (report.waitsForTrust && report.missing != .trust ? " " + Loc.t("Open /hooks in Codex and trust notch-hook.", "Откройте /hooks в Codex и доверьтесь notch-hook.") : "")
+            let last = vendor == .glm ? "ZCode sessions: \(sessions?.summary ?? "not checked")" : "Codex waits for trust: \(yes(report.waitsForTrust))"
+            return "\(vendor.rawValue): config written: \(yes(report.configWritten)); helper alive: \(yes(report.helperAlive)); first hook received: \(yes(report.firstHookAt != nil)); \(last)\n  \(report.status). \(report.hint)" + (report.waitsForTrust && report.missing != .trust ? " " + Loc.t("Open /hooks in Codex and trust notch-hook.", "Откройте /hooks в Codex и доверьтесь notch-hook.") : "")
         }.joined(separator: "\n")
     }
 

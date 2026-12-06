@@ -146,7 +146,7 @@ struct AttentionRow: View {
             AgentStatusMark(agent: a).padding(.top, 4)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text("\(a.vendor == .claude ? "Claude" : "Codex") · \(a.title)").lineLimit(1)
+                    Text("\(a.vendor.title) · \(a.title)").lineLimit(1)
                     if let parent = item.parent { Text("← \(parent)").foregroundStyle(dim).lineLimit(1) }
                     if multi { Text(item.project).foregroundStyle(dim).lineLimit(1) }
                 }
@@ -228,8 +228,7 @@ private struct Summary: View {
         VStack(alignment: .leading, spacing: 6) {
             PanelHeader(usage: usage)
         HStack(spacing: 10) {
-            VendorCount(vendor: .claude, n: live.filter { $0.vendor == .claude }.count, label: "Claude")
-            VendorCount(vendor: .codex, n: live.filter { $0.vendor == .codex }.count, label: "Codex")
+            ForEach(Vendor.allCases, id: \.self) { v in VendorCount(vendor: v, n: live.filter { $0.vendor == v }.count) }
             if waiting > 0 { Text(Loc.t("\(waiting) waiting", "\(waiting) ждёт")).foregroundStyle(Ink.waiting) }
             if errors > 0 { Text(Loc.t("\(errors) with errors", "\(errors) с ошибкой")).foregroundStyle(Ink.error) }
             Spacer()
@@ -247,13 +246,12 @@ private struct Summary: View {
 private struct VendorCount: View {
     let vendor: Vendor
     let n: Int
-    let label: String
     @EnvironmentObject private var settings: AppSettings
     var body: some View {
         if n > 0 {
             HStack(spacing: 4) {
                 ThemedVendorMark(vendor: vendor)
-                Text("\(n) \(label)")
+                Text("\(n) \(vendor.title)")
             }
         }
     }
@@ -269,7 +267,7 @@ private struct ProjectHeader: View {
             Text(theme.headingPrefix + (theme.headingUppercase ? project.name.uppercased() : project.name))
                 .font(theme.headingFont).tracking(theme.headingUppercase ? 0.8 : 0).foregroundStyle(theme.headingUppercase ? Ink.dim : Ink.strong)
             Spacer()
-            ForEach([Vendor.claude, .codex], id: \.self) { v in
+            ForEach(Vendor.allCases, id: \.self) { v in
                 let n = live.filter { $0.vendor == v }.count
                 if n > 0 {
                     HStack(spacing: 3) {

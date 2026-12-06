@@ -200,10 +200,9 @@ struct WingTests {
     func testBusyProjectSwitchesToCountersAndKeepsExceptions() {
         let l = Wing.layout(Tree.build(Fixtures.agents("heavy")!), cramped: false, maxWidth: 400)
         XCTAssertEqual(l.groups.count, 3)
-        guard case let .counters(letter, claude, codex, exceptions) = l.groups[1] else { return XCTFail("\(l.groups)") }
+        guard case let .counters(letter, counts, exceptions) = l.groups[1] else { return XCTFail("\(l.groups)") }
         XCTAssertEqual(letter, "w")
-        XCTAssertEqual(claude, 6)
-        XCTAssertEqual(codex, 7)
+        XCTAssertEqual(counts, [.claude: 6, .codex: 7])
         XCTAssertEqual(exceptions.map(\.state), [.error, .waiting])
     }
 
@@ -211,10 +210,10 @@ struct WingTests {
         let projects = Tree.build(Fixtures.agents("heavy")!)
         for l in [Wing.layout(projects, cramped: true), Wing.layout(projects, cramped: false, maxWidth: 40)] {
             XCTAssertTrue(l.collapsed)
-            guard case let .counters(letter, claude, codex, exceptions) = l.groups.first, l.groups.count == 1
+            guard case let .counters(letter, counts, exceptions) = l.groups.first, l.groups.count == 1
             else { return XCTFail("\(l.groups)") }
             XCTAssertNil(letter)
-            XCTAssertEqual(claude + codex, 14)
+            XCTAssertEqual(counts.values.reduce(0, +), 14)
             XCTAssertEqual(exceptions.count, 3)
         }
     }

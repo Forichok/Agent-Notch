@@ -21,7 +21,13 @@ enum SkillText {
         case .project: Loc.t("Project", "Проект")
         }
     }
-    static func vendor(_ v: Vendor) -> String { v == .claude ? "Claude Code" : "Codex" }
+    static func vendor(_ v: Vendor) -> String {
+        switch v {
+        case .claude: "Claude Code"
+        case .codex: "Codex"
+        case .glm: "ZCode"
+        }
+    }
     static var off: String { Loc.t("Plugin is off", "Плагин выключен") }
 
     static var call: String { Loc.t("Call it with", "Вызов") }

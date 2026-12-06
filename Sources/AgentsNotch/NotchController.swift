@@ -184,6 +184,12 @@ final class NotchController {
         item(inst.isInstalled(.codex) ? Loc.t("Codex hooks installed — remove", "Хуки Codex установлены — удалить")
              : Loc.t("Install Codex hooks", "Установить хуки Codex"),
              #selector(AppActions.toggleHooks(_:)), tag: 1)
+        // ZCode is not on every Mac: the item appears once it is.
+        if inst.zcodeInstalled() {
+            item(inst.isInstalled(.glm) ? Loc.t("ZCode hooks installed — remove", "Хуки ZCode установлены — удалить")
+                 : Loc.t("Install ZCode hooks", "Установить хуки ZCode"),
+                 #selector(AppActions.toggleHooks(_:)), tag: 2)
+        }
         item(Loc.t("Answer requests from the notch", "Решать запросы из чёлки"), #selector(AppActions.toggleAnswer), on: AppSettings.shared.answerFromNotch)
         item(Loc.t("Event sounds", "Звуки событий"), #selector(AppActions.toggleSounds), on: AppSettings.shared.sounds)
         item(ToastText.menu, #selector(AppActions.toggleFinishToast), on: AppSettings.shared.finishToast)
@@ -246,7 +252,8 @@ final class AppActions: NSObject {
     }
 
     @objc func toggleHooks(_ sender: NSMenuItem) {
-        let vendor: Vendor = sender.tag == 0 ? .claude : .codex
+        // The menu tags are the vendors' order; anything else is Claude's item.
+        let vendor = Vendor.allCases.indices.contains(sender.tag) ? Vendor.allCases[sender.tag] : .claude
         let inst = HookInstaller()
         do {
             if inst.isInstalled(vendor) {
@@ -259,6 +266,10 @@ final class AppActions: NSObject {
                 if vendor == .codex {
                     let path = CardFormat.path(inst.file(vendor).path, cwd: nil, home: inst.home.path)
                     Self.say(Loc.t("Codex hooks written to \(path)", "Хуки Codex записаны в \(path)"), Self.codexTrustNote)
+                }
+                if vendor == .glm {
+                    let path = CardFormat.path(inst.file(vendor).path, cwd: nil, home: inst.home.path)
+                    Self.say(Loc.t("ZCode hooks written to \(path)", "Хуки ZCode записаны в \(path)"), Self.zcodeHooksNote)
                 }
             }
         } catch {
@@ -280,6 +291,11 @@ final class AppActions: NSObject {
             SoundPlayer.shared.play(.operationFailed)
             Self.say(Loc.t("Could not turn on open at login", "Не получилось включить автозапуск"), error.localizedDescription)
         }
+    }
+
+    static var zcodeHooksNote: String {
+        Loc.t("ZCode runs the hooks in this file only while \"hooks.enabled\" is on. Agent Notch turned it on, so your own hooks there run from now on too. ZCode keeps asking in its own window at the same time; answer wherever you are.",
+              "ZCode запускает хуки из этого файла, только пока включён \"hooks.enabled\". Agent Notch его включил, поэтому и ваши собственные хуки там теперь тоже работают. ZCode продолжает спрашивать и в своём окне одновременно — отвечайте, где удобнее.")
     }
 
     static var codexTrustNote: String {

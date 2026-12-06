@@ -126,10 +126,9 @@ struct SettingsChecks {
         else { return XCTFail("expected flat marks") }
         XCTAssertEqual(flat.map(\.count), [1, 1])
         prefs.maxMarks = 1
-        guard case let .counters(_, claude, codex, exceptions) = Wing.configuredLayout(projects, cramped: false, prefs: prefs).groups.first
+        guard case let .counters(_, counts, exceptions) = Wing.configuredLayout(projects, cramped: false, prefs: prefs).groups.first
         else { return XCTFail("expected counters") }
-        XCTAssertEqual(claude, 1)
-        XCTAssertEqual(codex, 0)
+        XCTAssertEqual(counts, [.claude: 1])
         XCTAssertEqual(exceptions.map(\.state), [.waiting])
         prefs.groupByVendor = true
         prefs.maxMarks = 6

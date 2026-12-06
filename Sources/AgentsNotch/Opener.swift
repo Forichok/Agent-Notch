@@ -22,7 +22,7 @@ enum Opener {
         }
         let rest = targets.dropFirst()
         switch target {
-        case .claudeApp(let url), .codexApp(let url):
+        case .claudeApp(let url), .codexApp(let url), .zcodeApp(let url):
             if !NSWorkspace.shared.open(url) { attempt(rest, resume: resume, onFolder: onFolder) }
         case .terminal(let pid, _):
             queue.async {

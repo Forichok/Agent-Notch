@@ -18,6 +18,8 @@ struct SettingsConnection: View {
             Section {
                 hook(.claude)
                 hook(.codex)
+                // ZCode is not on every Mac: its row appears once it is.
+                if zcode { hook(.glm) }
             } footer: {
                 Text(SettingsText.connectHelp).font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
@@ -36,14 +38,16 @@ struct SettingsConnection: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 
+    private var zcode: Bool { installer.zcodeInstalled() }
+
     private func hook(_ vendor: Vendor) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(vendor == .claude ? SettingsText.claudeCode : SettingsText.codex).fontWeight(.medium)
+                Text(vendor == .glm ? SettingsText.zcode : vendor == .claude ? SettingsText.claudeCode : SettingsText.codex).fontWeight(.medium)
                 Spacer()
                 Button(reports[vendor]?.configWritten == true ? SettingsText.disconnect : SettingsText.connect) {
                     let sender = NSMenuItem()
-                    sender.tag = vendor == .claude ? 0 : 1
+                    sender.tag = Vendor.allCases.firstIndex(of: vendor) ?? 0
                     AppActions.shared.toggleHooks(sender)
                     results[vendor] = nil
                     refresh()
@@ -96,7 +100,7 @@ struct SettingsConnection: View {
         let installer = installer
         Task {
             reports = await Task.detached {
-                Dictionary(uniqueKeysWithValues: [Vendor.claude, .codex].map { ($0, ConnectionReport.read($0, installer: installer)) })
+                Dictionary(uniqueKeysWithValues: Vendor.allCases.map { ($0, ConnectionReport.read($0, installer: installer)) })
             }.value
             refreshing = false
         }

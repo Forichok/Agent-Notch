@@ -128,7 +128,7 @@ enum SettingsText {
 
     static var moveUp: String { Loc.t("Up", "Выше") }
     static var moveDown: String { Loc.t("Down", "Ниже") }
-    static var vendorIcons: String { Loc.t("Claude and Codex icons", "Значки Claude и Codex") }
+    static var vendorIcons: String { Loc.t("Claude, Codex and GLM icons", "Значки Claude, Codex и GLM") }
     static var vendorIcon: String { Loc.t("Icon", "Значок") }
     static var vendorIconHelp: String { Loc.t("Auto follows the theme and icon style. Other choices stay the same in every theme.", "Авто следует теме и стилю значков. Другие варианты сохраняются при смене темы.") }
     static var vendorIconThemes: String { Loc.t("Theme marks", "Значки тем") }
@@ -139,7 +139,10 @@ enum SettingsText {
     static var noSymbols: String { Loc.t("No symbols found. Try an exact SF Symbol name.", "Символы не найдены. Попробуйте точное имя SF Symbol.") }
     static let claude = "Claude"
     static let codex = "Codex"
+    static let glm = "GLM"
     static let claudeCode = "Claude Code"
+    /// The app GLM agents run in; its hooks are the ones Agent Notch writes.
+    static let zcode = "ZCode"
     static var light: String { Loc.t("Light model", "Лёгкая модель") }
     static var regular: String { Loc.t("Regular model", "Обычная модель") }
 

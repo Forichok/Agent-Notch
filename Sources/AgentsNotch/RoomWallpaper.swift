@@ -421,8 +421,9 @@ final class RoomWallpaper: NSObject {
     }
 
     /// The agents as the house takes them, as JSON; the screen saver gets the same rows (RoomSaverFeed.swift).
+    /// GLM agents stay out until the house has a resident of their own: an unknown vendor would get Claude's look.
     static func rows(_ agents: [Agent], contexts: [String: Double]) -> String {
-        let rows: [[String: Any]] = agents.map { a in
+        let rows: [[String: Any]] = agents.filter { $0.vendor != .glm }.map { a in
             var r: [String: Any] = ["id": a.id, "title": a.title, "project": a.project, "vendor": a.vendor.rawValue, "state": Self.state(a.state)]
             if let v = a.activity { r["activity"] = v }
             if let v = a.parentId { r["parentId"] = v }

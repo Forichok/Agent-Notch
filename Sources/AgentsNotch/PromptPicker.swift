@@ -164,6 +164,7 @@ final class PromptPicker {
         let id = app?.bundleIdentifier?.lowercased() ?? ""
         if id.contains("anthropic") { return .claude }
         if id.contains("openai") { return .codex }
+        if id == "dev.zcode.app" { return .glm }
         return nil
     }
 
@@ -386,7 +387,7 @@ struct PromptPickerView: View {
         HStack(spacing: 10) {
             if let vendor = s.vendor {
                 if let icon = AppIconCache.image(vendor, dark: theme.scheme == .dark) { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                else { Text(vendor == .claude ? "C" : "X").font(.system(size: 11, weight: .bold)).frame(width: 18) }
+                else { Text(VendorMark.letter(vendor)).font(.system(size: 11, weight: .bold)).frame(width: 18) }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)

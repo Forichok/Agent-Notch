@@ -2,7 +2,8 @@ import SwiftUI
 import NotchCore
 
 /// Every theme draws agents its own way; the meaning stays the same everywhere:
-/// one shape per vendor, hollow or thin for light models, colour or glyph for the state.
+/// one shape per vendor (GLM gets a third beside Claude's round and Codex's angular one), hollow or thin for light models,
+/// colour or glyph for the state.
 /// «Терминал» keeps the mark style chosen in settings.
 struct ThemeMark: View {
     let theme: Theme
@@ -28,10 +29,8 @@ struct ThemeMark: View {
             }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel((vendor == .claude ? SettingsText.claude : SettingsText.codex) + ", " + SettingsText.name(stateKey))
+        .accessibilityLabel(vendor.title + ", " + SettingsText.name(stateKey))
     }
-
-    private var claude: Bool { vendor == .claude }
     private var stateKey: String {
         switch state { case .working: "working"; case .waiting: "waiting"; case .error: "error"; case .done: "done" }
     }
@@ -77,7 +76,11 @@ struct ThemeMark: View {
     // MARK: glass — a bead of coloured glass with a highlight
 
     private var bead: some View {
-        let shape = claude ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+        let shape: AnyShape = switch vendor {
+        case .claude: AnyShape(Circle())
+        case .codex: AnyShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+        case .glm: AnyShape(Diamond())
+        }
         return ZStack {
             if isLight {
                 shape.stroke(ink.opacity(0.95), lineWidth: max(1.2, size * 0.18))
@@ -93,7 +96,7 @@ struct ThemeMark: View {
     // MARK: paper — an italic initial in coloured ink
 
     private var initial: some View {
-        Text(claude ? "C" : "X")
+        Text(VendorMark.letter(vendor))
             .font(.system(size: size * 1.35, weight: isLight ? .regular : .heavy, design: .serif).italic())
             .foregroundStyle(ink)
             .strikethrough(state == .done, color: ink)
@@ -108,7 +111,7 @@ struct ThemeMark: View {
         return ZStack {
             switch state {
             case .working:
-                // A ring with a pie that fills as it turns; Codex runs its ring as a hexagon.
+                // A ring with a pie that fills as it turns; Codex runs its ring as a hexagon, GLM as a rounded square.
                 outline.stroke(ink, lineWidth: line)
                 Circle().trim(from: 0, to: 0.25 + 0.5 * (0.5 + 0.5 * sin(t * 2)))
                     .stroke(ink, style: StrokeStyle(lineWidth: size * 0.26))
@@ -127,13 +130,23 @@ struct ThemeMark: View {
         }
     }
 
-    private var outline: AnyShape { claude ? AnyShape(Circle()) : AnyShape(Hexagon()) }
+    private var outline: AnyShape {
+        switch vendor {
+        case .claude: AnyShape(Circle())
+        case .codex: AnyShape(Hexagon())
+        case .glm: AnyShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
+        }
+    }
 
     // MARK: console — an LED behind a machined bezel
 
     private var led: some View {
         let lit = state != .done
-        let bezel = claude ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.12))
+        let bezel: AnyShape = switch vendor {
+        case .claude: AnyShape(Circle())
+        case .codex: AnyShape(RoundedRectangle(cornerRadius: size * 0.12))
+        case .glm: AnyShape(Hexagon())
+        }
         return ZStack {
             bezel.fill(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.95)], startPoint: .top, endPoint: .bottom))
             bezel.fill(Color(white: 0.15)).padding(size * 0.14)
@@ -146,9 +159,13 @@ struct ThemeMark: View {
     // MARK: phosphor — a text-mode spinner, one glyph per state
 
     private func spinner(t: Double) -> some View {
-        let frames = claude ? ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] : ["|", "/", "–", "\\"]
+        let frames: [String] = switch vendor {
+        case .claude: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+        case .codex: ["|", "/", "–", "\\"]
+        case .glm: ["░", "▒", "▓", "▒"]
+        }
         let glyph: String = switch state {
-        case .working: frames[Int(t * (claude ? 10 : 6)) % frames.count]
+        case .working: frames[Int(t * (vendor == .claude ? 10 : 6)) % frames.count]
         case .waiting: Int(t * 2) % 2 == 0 ? "?" : " "
         case .error: "!"
         case .done: isLight ? "·" : "•"
@@ -164,7 +181,11 @@ struct ThemeMark: View {
     // MARK: synthwave — a glowing neon tube
 
     private var neon: some View {
-        let shape = claude ? AnyShape(Triangle()) : AnyShape(Diamond())
+        let shape: AnyShape = switch vendor {
+        case .claude: AnyShape(Triangle())
+        case .codex: AnyShape(Diamond())
+        case .glm: AnyShape(Hexagon())
+        }
         return ZStack {
             shape.stroke(ink, lineWidth: isLight ? 1 : max(1.4, size * 0.2)).blur(radius: 1.5).opacity(0.9)
             shape.stroke(Color.white.opacity(state == .done ? 0.3 : 0.9), lineWidth: isLight ? 0.6 : 0.9)
@@ -179,17 +200,23 @@ struct ThemeMark: View {
         let line: CGFloat = 0.9
         let dash: [CGFloat] = isLight ? [1.5, 1.2] : []
         return ZStack {
-            if claude {
+            switch vendor {
+            case .claude:
                 Circle().stroke(ink, style: StrokeStyle(lineWidth: line, dash: dash))
                 Path { p in
                     p.move(to: CGPoint(x: -size * 0.15, y: size / 2)); p.addLine(to: CGPoint(x: size * 1.15, y: size / 2))
                     p.move(to: CGPoint(x: size / 2, y: -size * 0.15)); p.addLine(to: CGPoint(x: size / 2, y: size * 1.15))
                 }.stroke(ink.opacity(0.7), lineWidth: 0.5)
-            } else {
+            case .codex:
                 Rectangle().stroke(ink, style: StrokeStyle(lineWidth: line, dash: dash))
                 Path { p in
                     p.move(to: .zero); p.addLine(to: CGPoint(x: size, y: size))
                     p.move(to: CGPoint(x: size, y: 0)); p.addLine(to: CGPoint(x: 0, y: size))
+                }.stroke(ink.opacity(0.7), lineWidth: 0.5)
+            case .glm:
+                Triangle().stroke(ink, style: StrokeStyle(lineWidth: line, dash: dash))
+                Path { p in
+                    p.move(to: CGPoint(x: size * 0.2, y: size / 2)); p.addLine(to: CGPoint(x: size * 0.8, y: size / 2))
                 }.stroke(ink.opacity(0.7), lineWidth: 0.5)
             }
             if state != .done { Circle().fill(ink).frame(width: size * 0.3) }
@@ -199,7 +226,11 @@ struct ThemeMark: View {
     // MARK: brutal — a chunky sticker on a hard shadow
 
     private var sticker: some View {
-        let shape = claude ? AnyShape(Starburst()) : AnyShape(RoundedRectangle(cornerRadius: 1.5))
+        let shape: AnyShape = switch vendor {
+        case .claude: AnyShape(Starburst())
+        case .codex: AnyShape(RoundedRectangle(cornerRadius: 1.5))
+        case .glm: AnyShape(Diamond())
+        }
         let fill: Color = switch state {
         case .working: Color(red: 0.35, green: 0.9, blue: 0.5)
         case .waiting: Color(red: 1, green: 0.45, blue: 0.72)
@@ -217,7 +248,11 @@ struct ThemeMark: View {
     // MARK: hologram — an iridescent prism that turns while working
 
     private func prism(t: Double) -> some View {
-        let shape = claude ? AnyShape(Circle()) : AnyShape(Hexagon())
+        let shape: AnyShape = switch vendor {
+        case .claude: AnyShape(Circle())
+        case .codex: AnyShape(Hexagon())
+        case .glm: AnyShape(Diamond())
+        }
         let spin = state == .working ? t * 120 : 0
         return ZStack {
             shape.stroke(AngularGradient(colors: Theme.holoColors, center: .center, angle: .degrees(spin)), lineWidth: isLight ? 1 : size * 0.26)
@@ -229,12 +264,24 @@ struct ThemeMark: View {
     // MARK: wasteland — 5×5 pixel glyphs on a green terminal
 
     private func pixels(t: Double) -> some View {
-        let rows: [String] = switch state {
-        case .working where claude: Int(t * 3) % 2 == 0 ? ["..#..", ".###.", "#####", ".###.", "..#.."] : ["#.#.#", ".###.", "#####", ".###.", "#.#.#"]
-        case .working: Int(t * 3) % 2 == 0 ? ["#####", "#...#", "#.#.#", "#...#", "#####"] : ["#####", "##.##", "#...#", "##.##", "#####"]
-        case .waiting: Int(t * 2) % 2 == 0 ? [".###.", "#...#", "..##.", ".....", "..#.."] : [".....", ".....", ".....", ".....", "....."]
-        case .error: ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"]
-        case .done: claude ? [".....", ".###.", ".#.#.", ".###.", "....."] : [".....", ".###.", ".###.", ".###.", "....."]
+        let rows: [String]
+        switch state {
+        case .working:
+            let first = Int(t * 3) % 2 == 0
+            // Each vendor works through its own two frames: a diamond, a square, GLM its Z.
+            rows = switch vendor {
+            case .claude: first ? ["..#..", ".###.", "#####", ".###.", "..#.."] : ["#.#.#", ".###.", "#####", ".###.", "#.#.#"]
+            case .codex: first ? ["#####", "#...#", "#.#.#", "#...#", "#####"] : ["#####", "##.##", "#...#", "##.##", "#####"]
+            case .glm: first ? ["#####", "...#.", "..#..", ".#...", "#####"] : ["#####", "..##.", "..#..", ".##..", "#####"]
+            }
+        case .waiting: rows = Int(t * 2) % 2 == 0 ? [".###.", "#...#", "..##.", ".....", "..#.."] : [".....", ".....", ".....", ".....", "....."]
+        case .error: rows = ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"]
+        case .done:
+            rows = switch vendor {
+            case .claude: [".....", ".###.", ".#.#.", ".###.", "....."]
+            case .codex: [".....", ".###.", ".###.", ".###.", "....."]
+            case .glm: [".....", ".###.", "..#..", ".###.", "....."]
+            }
         }
         return Canvas { ctx, sz in
             let cell = sz.width / 5
@@ -260,12 +307,16 @@ extension ThemeMark {
 }
 
 extension ThemeMark {
-    // MARK: ducks — a rubber duck: Claude swims right, Codex swims left in dark shades
+    // MARK: ducks — a rubber duck: Claude swims right, Codex swims left in dark shades, GLM wears a crest
 
     func duck(t: Double) -> some View {
         let body: Color = switch state {
-        // A working Codex duck is blue, so the two vendors part even at the smallest size; alarms look the same for both.
-        case .working: claude ? Color(red: 1, green: 0.84, blue: 0.1) : Color(red: 0.3, green: 0.68, blue: 1)
+        // A working duck is yellow, blue or green, so the vendors part even at the smallest size; alarms look the same for all.
+        case .working: switch vendor {
+            case .claude: Color(red: 1, green: 0.84, blue: 0.1)
+            case .codex: Color(red: 0.3, green: 0.68, blue: 1)
+            case .glm: Color(red: 0.42, green: 0.78, blue: 0.36)
+            }
         case .waiting: Color(red: 1, green: 0.55, blue: 0.1)
         case .error: Color(red: 0.95, green: 0.32, blue: 0.3)
         case .done: Color(red: 0.72, green: 0.77, blue: 0.82)
@@ -281,11 +332,18 @@ extension ThemeMark {
             ctx.translateBy(x: w, y: w)
             let s = sz.width - 2 * w
             func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
-            let parts = [
+            var parts = [
                 Path(ellipseIn: CGRect(x: 0.04 * s, y: 0.5 * s, width: 0.8 * s, height: 0.42 * s)),
                 Path { p in p.move(to: pt(0.06, 0.64)); p.addLine(to: pt(0.02, 0.42)); p.addLine(to: pt(0.26, 0.56)); p.closeSubpath() },
                 Path(ellipseIn: CGRect(x: 0.42 * s, y: 0.14 * s, width: 0.42 * s, height: 0.42 * s)),
             ]
+            // GLM's duck has a crest at the back of its head.
+            if vendor == .glm {
+                parts += [
+                    Path { p in p.move(to: pt(0.5, 0.2)); p.addLine(to: pt(0.54, 0.09)); p.addLine(to: pt(0.6, 0.16)); p.closeSubpath() },
+                    Path { p in p.move(to: pt(0.6, 0.16)); p.addLine(to: pt(0.66, 0.08)); p.addLine(to: pt(0.7, 0.15)); p.closeSubpath() },
+                ]
+            }
             let beaks: [Path] = state == .waiting
                 ? [Path { p in p.move(to: pt(0.8, 0.3)); p.addLine(to: pt(0.96, 0.28)); p.addLine(to: pt(0.82, 0.39)); p.closeSubpath() },
                    Path { p in p.move(to: pt(0.82, 0.42)); p.addLine(to: pt(0.95, 0.5)); p.addLine(to: pt(0.8, 0.47)); p.closeSubpath() }]
@@ -295,7 +353,7 @@ extension ThemeMark {
             for part in parts { ctx.fill(part, with: .color(isLight ? .white : body)) }
             for part in beaks { ctx.fill(part, with: .color(beak)) }
             let eye = pt(0.68, 0.3)
-            if !claude {
+            if vendor == .codex {
                 // Codex is the hacker duck: dark shades with a strap, worn even asleep.
                 let shades = Path(roundedRect: CGRect(x: 0.54 * s, y: 0.23 * s, width: 0.3 * s, height: 0.14 * s), cornerRadius: 0.05 * s)
                 ctx.stroke(Path { p in p.move(to: pt(0.44, 0.27)); p.addLine(to: pt(0.56, 0.27)) }, with: .color(.black), lineWidth: max(0.6, s * 0.05))
@@ -311,7 +369,7 @@ extension ThemeMark {
         }
         .frame(width: side, height: side)
         // A capsized duck flips belly-up but keeps facing its own way.
-        .scaleEffect(x: claude ? 1 : -1, y: state == .error ? -1 : 1)
+        .scaleEffect(x: vendor == .codex ? -1 : 1, y: state == .error ? -1 : 1)
         .rotationEffect(.degrees(Double(bob) * 7))
         .offset(y: bob * side * 0.07)
     }

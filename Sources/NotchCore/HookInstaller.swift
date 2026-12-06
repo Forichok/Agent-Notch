@@ -2,7 +2,7 @@ import CoreFoundation
 import Foundation
 import JavaScriptCore
 
-/// Adds and removes our entries in the vendors’ settings.json and hooks.json.
+/// Adds and removes our entries in the vendors’ settings.json and hooks.json, and in ZCode’s cli/config.json.
 /// Other hooks, keys and their order stay as they were (JSON is edited with JavaScript, which keeps key order);
 /// the previous file is kept next to it as `<name>.agents-notch-backup`.
 public struct HookInstaller: Sendable {
@@ -17,8 +17,13 @@ public struct HookInstaller: Sendable {
         helper = home.appendingPathComponent("Library/Application Support/AgentsNotch/notch-hook")
     }
 
+    /// True when ZCode has been used on this Mac: its hooks are offered only then.
+    public func zcodeInstalled() -> Bool { ConfigRoots(home: home).glmInstalled() }
+
     public func file(_ v: Vendor) -> URL {
-        ConfigRoots(home: home).root(v).appendingPathComponent(v == .claude ? "settings.json" : "hooks.json")
+        let config = ConfigRoots(home: home)
+        if v == .glm { return config.glmHooksFile() }
+        return config.root(v).appendingPathComponent(v == .claude ? "settings.json" : "hooks.json")
     }
 
     /// One hook entry: the event, its options, and for a matcher group the tools it covers.
@@ -47,7 +52,19 @@ public struct HookInstaller: Sendable {
         case .codex:
             return [Entry(event: "PermissionRequest", opts: ask), Entry(event: "PreToolUse"), Entry(event: "PostToolUse"),
                     Entry(event: "UserPromptSubmit"), Entry(event: "Stop"), Entry(event: "SessionEnd", opts: ["timeout": 1])]
+        case .glm:
+            // ZCode has no Notification or SessionEnd, and runs every hook in the agent’s path: none is marked async.
+            // Its own permission dialog opens at the same time as ours; whichever is answered first wins.
+            return [Entry(event: "PermissionRequest", opts: ask), Entry(event: "PreToolUse"), Entry(event: "PostToolUse"),
+                    Entry(event: "UserPromptSubmit"), Entry(event: "Stop")]
         }
+    }
+
+    /// The matcher groups of each event as the vendor keeps them: ZCode nests them under `hooks.events`
+    /// and runs none of them until `hooks.enabled` is true.
+    static func groups(_ v: Vendor, in hooks: Rec) -> Rec {
+        guard v == .glm else { return hooks }
+        return hooks["enabled"] as? Bool == true ? (hooks["events"] as? Rec ?? [:]) : [:]
     }
 
     /// Remaining managed hooks still need the helper refreshed after the app moves.
@@ -55,7 +72,7 @@ public struct HookInstaller: Sendable {
         guard let text = try? String(contentsOf: file(v), encoding: .utf8),
               let object = HookDecision.object(text), let hooks = object["hooks"] as? Rec else { return false }
         let command = "\"\(helper.path)\" \(v.rawValue)"
-        return hooks.values.contains { value in
+        return (v == .glm ? (hooks["events"] as? Rec ?? [:]) : hooks).values.contains { value in
             (value as? [Rec] ?? []).contains { group in
                 (group["hooks"] as? [Rec] ?? []).contains { hook in
                     guard hook["type"] as? String == "command", let text = hook["command"] as? String else { return false }
@@ -68,8 +85,10 @@ public struct HookInstaller: Sendable {
     public func isInstalled(_ v: Vendor) -> Bool {
         guard let text = try? String(contentsOf: file(v), encoding: .utf8),
               let object = HookDecision.object(text), let hooks = object["hooks"] as? Rec else { return false }
+        // ZCode runs configuration-file hooks only when its own switch is on.
+        let groups = Self.groups(v, in: hooks)
         return Self.events(v).allSatisfy { entry in
-            (hooks[entry.event] as? [Rec] ?? []).contains { group in
+            (groups[entry.event] as? [Rec] ?? []).contains { group in
                 if let value = group["matcher"], !(value is String) { return false }
                 let matcher = (group["matcher"] as? String)?.nilIfEmpty
                 guard matcher == entry.matcher else { return false }
@@ -93,7 +112,7 @@ public struct HookInstaller: Sendable {
     }
 
     private var managedCommands: [String] {
-        [Vendor.claude, .codex].flatMap { v in
+        Vendor.allCases.flatMap { v in
             let command = "\"\(helper.path)\" \(v.rawValue)"
             return [command, command + " --wait"]
         }
@@ -119,6 +138,22 @@ public struct HookInstaller: Sendable {
         try fm.copyItem(at: bundled, to: tmp)
         _ = try fm.replaceItemAt(helper, withItemAt: tmp)
         chmod(helper.path, 0o755)
+    }
+
+    /// How ZCode's own switch stood before ours were written, read from the backup that keeps the file as it was.
+    private enum ZCodeSwitch { case on, off, absent, unknown }
+
+    /// Unknown when there is no readable backup: there was no file, so the switch came with ours.
+    private func zcodeSwitchBefore(_ file: URL) -> ZCodeSwitch {
+        guard let text = try? String(contentsOf: file.appendingPathExtension("agents-notch-backup"), encoding: .utf8),
+              let object = HookDecision.object(text) else { return .unknown }
+        guard let enabled = (object["hooks"] as? Rec)?["enabled"] else { return .absent }
+        return (enabled as? Bool) == true ? .on : .off
+    }
+
+    private func touchesZCode(install: Bool) -> Bool {
+        if install { return ConfigRoots(home: home).glmInstalled() }
+        return FileManager.default.fileExists(atPath: file(.glm).path) || !((try? recordedPaths(.glm)) ?? []).isEmpty
     }
 
     private func pathRecord(_ v: Vendor) -> URL {
@@ -162,10 +197,15 @@ public struct HookInstaller: Sendable {
         try ConnectionReceipt(installer: self).reset(v)
     }
 
-    /// Edits both vendors even when one config cannot be changed.
+    /// Edits every vendor even when one config cannot be changed. ZCode, which not every Mac has, is left alone
+    /// until it is installed, and on removal until there is a file or a recorded path of ours.
     public func editHooks(install: Bool) -> Int32 {
         var failed = false
-        for v in [Vendor.claude, .codex] {
+        for v in Vendor.allCases {
+            if v == .glm, !touchesZCode(install: install) {
+                print("glm: skipped, ZCode is not installed")
+                continue
+            }
             do {
                 try install ? self.install(v) : uninstall(v)
                 print("\(v.rawValue): \(isInstalled(v) ? "installed" : "removed") in \(file(v).path)")
@@ -189,7 +229,16 @@ public struct HookInstaller: Sendable {
         let entries = add ? Self.events(v).map { e in
             ["event": e.event, "opts": e.opts, "matcher": e.matcher ?? "", "args": e.args] as [String: Any]
         } : []
-        let spec: [String: Any] = ["command": "\"\(helper.path)\" \(v.rawValue)", "managedCommands": managedCommands, "entries": entries]
+        var spec: [String: Any] = ["command": "\"\(helper.path)\" \(v.rawValue)", "managedCommands": managedCommands, "entries": entries,
+                                   "nested": v == .glm]
+        if v == .glm, !add {
+            switch zcodeSwitchBefore(url) {
+            case .on: spec["restoreEnabled"] = true
+            case .unknown: break
+            case .off: spec["restoreEnabled"] = false
+            case .absent: spec["restoreEnabled"] = NSNull()
+            }
+        }
         var mode = 0o644
         try HookFileUpdate.apply(read: {
             fm.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
@@ -220,21 +269,37 @@ public struct HookInstaller: Sendable {
       const d = text.trim() ? JSON.parse(text) : {};
       if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('Expected a JSON object');
       const hooks = d.hooks || {};
+      // ZCode keeps the same groups under hooks.events, and runs none until hooks.enabled is true.
+      if (spec.nested && (typeof hooks !== 'object' || hooks === null || Array.isArray(hooks))) throw new Error('Expected hooks to be an object');
+      if (spec.nested && hooks.events !== undefined && (hooks.events === null || typeof hooks.events !== 'object' || Array.isArray(hooks.events))) {
+        throw new Error('Expected hooks.events to be an object');
+      }
+      const table = spec.nested ? (hooks.events || {}) : hooks;
       let removed = false;
-      for (const ev of Object.keys(hooks)) {
-        hooks[ev] = hooks[ev].flatMap(g => {
+      for (const ev of Object.keys(table)) {
+        table[ev] = table[ev].flatMap(g => {
           const kept = (g.hooks || []).filter(h => !spec.managedCommands.includes(h.command));
           if (kept.length === (g.hooks || []).length) return [g];
           removed = true;
           return kept.length ? [Object.assign({}, g, { hooks: kept })] : [];
         });
-        if (!hooks[ev].length) delete hooks[ev];
+        if (!table[ev].length) delete table[ev];
       }
       if (!removed && !spec.entries.length) return text;
       for (const e of spec.entries) {
         const h = Object.assign({ type: 'command', command: spec.command + e.args }, e.opts);
-        (hooks[e.event] = hooks[e.event] || []).push(e.matcher ? { matcher: e.matcher, hooks: [h] } : { hooks: [h] });
+        (table[e.event] = table[e.event] || []).push(e.matcher ? { matcher: e.matcher, hooks: [h] } : { hooks: [h] });
       }
+      if (spec.nested && spec.entries.length) hooks.enabled = true;
+      // Removing ours puts ZCode's switch back where the person had it (the caller reads it from the backup):
+      // what they wrote, gone when they wrote nothing, and gone too where there was no file before ours.
+      if (spec.nested && !spec.entries.length) {
+        if (spec.restoreEnabled === false) hooks.enabled = false;
+        else if (spec.restoreEnabled === null
+                 || (spec.restoreEnabled === undefined && !Object.keys(table).length
+                     && Object.keys(hooks).every(k => k === 'enabled' || k === 'events'))) delete hooks.enabled;
+      }
+      if (spec.nested) { if (Object.keys(table).length) hooks.events = table; else delete hooks.events; }
       if (Object.keys(hooks).length) d.hooks = hooks; else delete d.hooks;
       return JSON.stringify(d, null, 2) + '\\n';
     }

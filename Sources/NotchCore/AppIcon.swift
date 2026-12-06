@@ -10,12 +10,16 @@ public enum AppIcon {
     }
 
     public static func bundleID(_ vendor: Vendor) -> String {
-        vendor == .claude ? "com.anthropic.claudefordesktop" : "com.openai.codex"
+        switch vendor {
+        case .claude: "com.anthropic.claudefordesktop"
+        case .codex: "com.openai.codex"
+        case .glm: "dev.zcode.app"
+        }
     }
 
-    /// Use the OpenAI knot shown in the reference Dock, in either appearance.
+    /// Use the OpenAI knot shown in the reference Dock, in either appearance. Other vendors show their own app icon.
     public static func resource(_ vendor: Vendor, dark: Bool) -> String? {
-        vendor == .claude ? nil : "icon-chatgpt.png"
+        vendor == .codex ? "icon-chatgpt.png" : nil
     }
 
     /// nil when the app or its picture is missing: the caller draws the original vendor glyph.

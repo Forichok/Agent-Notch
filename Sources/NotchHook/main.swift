@@ -1,11 +1,11 @@
 import Foundation
 import NotchCore
 
-// notch-hook <claude|codex>: Claude Code or Codex runs this for every hook event, with the event JSON on stdin.
+// notch-hook <claude|codex|glm>: Claude Code, Codex or ZCode runs this for every hook event, with the event JSON on stdin.
 // It hands the event to Agents Notch. For a permission request it waits for a click in the notch and prints the
 // decision; when the app is not running or nobody clicks, it prints nothing and the agent asks as usual.
 // Hook events always exit 0: a broken notch must never break an agent.
-// notch-hook --uninstall-hooks removes our entries from both vendors, like the app flag.
+// notch-hook --uninstall-hooks removes our entries from every vendor, like the app flag.
 // `brew uninstall --zap` runs it from this copy, because by then the app bundle is already gone.
 
 // A closed stdout pipe must not turn a delivery failure into a hook failure.
@@ -15,7 +15,7 @@ if args.dropFirst().first == "doctor" || args.dropFirst().first == "--test-reque
     let home = args.firstIndex(of: "--home").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil }
     let installer = home.map { HookInstaller(home: $0) } ?? HookInstaller()
     signal(SIGPIPE, SIG_IGN)
-    if args[1] == "doctor" { print(ConnectionReport.doctor(installer: installer)) }
+    if args[1] == "doctor" { print(ConnectionReport.doctor(installer: installer, sessions: GLMSessions(home: installer.home))) }
     else {
         let valid = args.count > 2 && Vendor(rawValue: args[2]) != nil
         let passed = valid && HookClient.probe(path: ConnectionReport.socketPath(installer))
