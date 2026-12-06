@@ -7,7 +7,7 @@ struct ConfigRootChecks {
 
     private func fixture(_ body: (URL) throws -> Void) throws {
         let home = fm.temporaryDirectory.appendingPathComponent("notch-roots-" + UUID().uuidString)
-        let keys = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]
+        let keys = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "ZCODE_STORAGE_DIR"]
         let saved = keys.map { ProcessInfo.processInfo.environment[$0] }
         try fm.createDirectory(at: home, withIntermediateDirectories: true)
         defer {

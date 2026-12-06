@@ -164,6 +164,11 @@ enum Snapshot {
             do {
                 try installer.install(.claude)
                 try installer.install(.codex)
+                // ZCode is on the Mac once its store is: its row is offered from then on.
+                let store = installer.file(.glm).deletingLastPathComponent().appendingPathComponent("db/db.sqlite")
+                try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("sqlite format 3".utf8).write(to: store)
+                try installer.install(.glm)
                 try FileManager.default.copyItem(at: AppActions.bundledHelper, to: installer.helper)
                 chmod(installer.helper.path, 0o755)
                 try Data((AppActions.appExecutable + "\n").utf8).write(to: installer.appPin)
@@ -174,7 +179,7 @@ enum Snapshot {
             defer { server.stop() }
             return host(SettingsConnection(settings: settings, installer: installer)
                 .formStyle(.grouped).environment(\.colorScheme, .light),
-                size: NSSize(width: 570, height: 850), to: URL(fileURLWithPath: path))
+                size: NSSize(width: 570, height: 940), to: URL(fileURLWithPath: path))
         }
         // `AN_VENDOR_PICKER=1`: the icon section alone, with the Codex menu drawn open.
         if ProcessInfo.processInfo.environment["AN_VENDOR_PICKER"] != nil {
@@ -185,8 +190,7 @@ enum Snapshot {
             let scene = ZStack(alignment: .topTrailing) {
                 Form {
                     Section(SettingsText.vendorIcons) {
-                        SettingsVendorIconRow(settings: settings, vendor: .claude)
-                        SettingsVendorIconRow(settings: settings, vendor: .codex)
+                        ForEach(Vendor.allCases, id: \.self) { SettingsVendorIconRow(settings: settings, vendor: $0) }
                         Text(SettingsText.vendorIconHelp).font(.caption).foregroundStyle(.secondary)
                     }
                 }.formStyle(.grouped)
@@ -300,8 +304,10 @@ enum Snapshot {
         settings.widget.enabled = true
         let url = URL(fileURLWithPath: dir, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let ask = Store(settings: settings), list = Store(settings: settings), empty = Store(settings: settings)
+        let ask = Store(settings: settings), list = Store(settings: settings), glm = Store(settings: settings),
+            empty = Store(settings: settings)
         ask.useFixture(Fixtures.agents("ask") ?? [], asks: Fixtures.asks("ask"))
+        glm.useFixture(Fixtures.agents("glm") ?? [], asks: Fixtures.asks("glm"))
         // Fixture start times are tiny numbers; give them real ones so the clocks tick.
         let started = Date().timeIntervalSince1970
         list.useFixture((Fixtures.agents("projects") ?? []).map { var a = $0; a.startedAt = started - 60 * (a.startedAt + 3) - 17; return a }, asks: [])
@@ -310,7 +316,7 @@ enum Snapshot {
         let limits = [VendorLimits(vendor: .claude, windows: [NotchCore.LimitWindow(label: Loc.t("5 h", "5 ч"), usedPercent: 42, resetsAt: now.addingTimeInterval(7_800)),
                                                             NotchCore.LimitWindow(label: Loc.t("week", "неделя"), usedPercent: 61, resetsAt: now.addingTimeInterval(300_000))], updatedAt: now),
                       VendorLimits(vendor: .codex, windows: [NotchCore.LimitWindow(label: Loc.t("5 h", "5 ч"), usedPercent: 88, resetsAt: now.addingTimeInterval(9_000))], updatedAt: now)]
-        for store in [ask, list, empty] { store.usage.useFixture(limits: limits, spend: [], contexts: [:], costs: [:], now: now) }
+        for store in [ask, list, glm, empty] { store.usage.useFixture(limits: limits, spend: [], contexts: [:], costs: [:], now: now) }
         func widget(_ store: Store) -> some View {
             DesktopWidgetView(store: store, model: WidgetModel()).environmentObject(store.usage)
         }
@@ -318,7 +324,7 @@ enum Snapshot {
         for id in ThemeID.allCases {
             settings.widget.style = id
             settings.widget.size = .medium
-            let scene = HStack(alignment: .top, spacing: 24) { widget(ask); widget(list); widget(empty) }
+            let scene = HStack(alignment: .top, spacing: 24) { widget(ask); widget(list); widget(glm); widget(empty) }
                 .padding(28).background(ThemeWallpaper())
                 .environmentObject(settings).environment(\.themeSnapshot, true)
             ok = host(scene, to: url.appendingPathComponent("widget-\(id.rawValue).png")) && ok
@@ -497,7 +503,7 @@ private struct ThemeMarksGrid: View {
                 let theme = Theme.of(id)
                 HStack(spacing: 14) {
                     Text(SettingsText.theme(id)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text).frame(width: 110, alignment: .leading)
-                    ForEach([Vendor.claude, .codex], id: \.rawValue) { vendor in
+                    ForEach(Vendor.allCases, id: \.rawValue) { vendor in
                         ForEach([false, true], id: \.self) { light in
                             HStack(spacing: 10) {
                                 ForEach(states, id: \.rawValue) { state in

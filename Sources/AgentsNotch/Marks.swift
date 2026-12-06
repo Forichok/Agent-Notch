@@ -12,7 +12,18 @@ extension AgentState {
     }
 }
 
-/// Shape = vendor (circle Claude, square Codex), fill = model weight (ring for light models), colour = state.
+/// The initial that stands for a vendor where a theme writes its logo as a letter.
+enum VendorMark {
+    static func letter(_ vendor: Vendor) -> String {
+        switch vendor {
+        case .claude: "C"
+        case .codex: "X"
+        case .glm: "Z"
+        }
+    }
+}
+
+/// Shape = vendor (circle Claude, square Codex, diamond GLM), fill = model weight (ring for light models), colour = state.
 struct MarkView: View {
     let mark: Mark
     var size: CGFloat = 6
@@ -31,11 +42,14 @@ struct MarkView: View {
         let c = mark.state.color
         let line: CGFloat = size > 5 ? 1.5 : 1.2
         return Group {
-            if mark.vendor == .claude {
+            switch mark.vendor {
+            case .claude:
                 if mark.light { Circle().strokeBorder(c, lineWidth: line) } else { Circle().fill(c) }
-            } else {
+            case .codex:
                 let r = RoundedRectangle(cornerRadius: size > 5 ? 1.5 : 1)
                 if mark.light { r.strokeBorder(c, lineWidth: line) } else { r.fill(c) }
+            case .glm:
+                if mark.light { Diamond().stroke(c, lineWidth: line) } else { Diamond().fill(c) }
             }
         }
         .frame(width: size, height: size)

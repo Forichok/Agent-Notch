@@ -1,6 +1,6 @@
 import Foundation
 
-/// One hook call from Claude Code or Codex, as `notch-hook` forwards it: what happened, in which session, to which tool.
+/// One hook call from Claude Code, Codex or ZCode, as `notch-hook` forwards it: what happened, in which session, to which tool.
 public struct HookEvent: Sendable, Equatable {
     public var vendor: Vendor
     public var name: String

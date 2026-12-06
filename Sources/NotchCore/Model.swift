@@ -1,6 +1,17 @@
 import Foundation
 
-public enum Vendor: String, Sendable { case claude, codex }
+public enum Vendor: String, CaseIterable, Sendable { case claude, codex, glm }
+
+extension Vendor {
+    /// The name people read in rows, menus and the connection report.
+    public var title: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .glm: "GLM"
+        }
+    }
+}
 
 /// Ordered by urgency: a project or session shows its most urgent state.
 public enum AgentState: Int, Comparable, Sendable {
@@ -59,16 +70,16 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var hasPendingAsk = false
     public var helperCount = 0
 
-    /// haiku, luna and *-mini models draw as rings, the rest as solid marks.
+    /// haiku, luna and *-mini models draw as rings, the rest as solid marks; GLM's flash and air models too.
     public var isLight: Bool {
         guard let m = model?.lowercased() else { return false }
-        return m.contains("haiku") || m.contains("luna") || m.contains("mini")
+        return m.contains("haiku") || m.contains("luna") || m.contains("mini") || m.contains("flash") || m.contains("-air")
     }
 
     /// "claude-opus-4-7" → "opus 4.7", "gpt-6.1-sol" → "sol 6.1".
     public var shortModel: String? {
         guard let m = model?.lowercased(), !m.isEmpty else { return nil }
-        for family in ["opus", "sonnet", "haiku", "fable", "sol", "luna", "astra"] where m.contains(family) {
+        for family in ["opus", "sonnet", "haiku", "fable", "sol", "luna", "astra", "glm"] where m.contains(family) {
             return family
         }
         return m.replacingOccurrences(of: "claude-", with: "").replacingOccurrences(of: "gpt-", with: "")

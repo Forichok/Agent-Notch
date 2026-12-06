@@ -46,8 +46,7 @@ struct SettingsAppearance: View {
                 }.pickerStyle(.segmented)
             }
             Section(SettingsText.vendorIcons) {
-                SettingsVendorIconRow(settings: settings, vendor: .claude)
-                SettingsVendorIconRow(settings: settings, vendor: .codex)
+                ForEach(Vendor.allCases, id: \.self) { SettingsVendorIconRow(settings: settings, vendor: $0) }
                 Text(SettingsText.vendorIconHelp).font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -109,8 +108,7 @@ struct SettingsMarkCard: View {
         Button(action: choose) {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    StatusMark(vendor: .claude, state: .working, isLight: false, style: style, size: 14)
-                    StatusMark(vendor: .codex, state: .working, isLight: false, style: style, size: 14)
+                    ForEach(Vendor.allCases, id: \.self) { StatusMark(vendor: $0, state: .working, isLight: false, style: style, size: 14) }
                 }
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 6))
@@ -138,8 +136,7 @@ struct SettingsThemeMarkCard: View {
         Button(action: choose) {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    ThemeMark(theme: theme, vendor: .claude, state: .working, isLight: false, size: 14)
-                    ThemeMark(theme: theme, vendor: .codex, state: .working, isLight: false, size: 14)
+                    ForEach(Vendor.allCases, id: \.self) { ThemeMark(theme: theme, vendor: $0, state: .working, isLight: false, size: 14) }
                 }
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 6))

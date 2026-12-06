@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import NotchCore
 
-/// Live agents read straight from the Claude Code and Codex session logs on this Mac, plus what the hooks report.
+/// Live agents read straight from the Claude Code and Codex session logs and ZCode's session store on this Mac, plus what the hooks report.
 @MainActor
 final class Store: ObservableObject {
     let settings: AppSettings

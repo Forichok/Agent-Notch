@@ -36,16 +36,27 @@ public enum SessionTreeMode: String, Codable, CaseIterable, Sendable {
 public struct ListFilter: Sendable {
     public var claude: Bool
     public var codex: Bool
+    public var glm: Bool
     public var hiddenProjects: [String]
 
-    public init(claude: Bool = true, codex: Bool = true, hiddenProjects: [String] = []) {
+    public init(claude: Bool = true, codex: Bool = true, glm: Bool = true, hiddenProjects: [String] = []) {
         self.claude = claude
         self.codex = codex
+        self.glm = glm
         self.hiddenProjects = hiddenProjects
     }
 
+    /// Whether agents of this vendor are listed at all.
+    public func shows(_ vendor: Vendor) -> Bool {
+        switch vendor {
+        case .claude: claude
+        case .codex: codex
+        case .glm: glm
+        }
+    }
+
     public func includes(vendor: Vendor, project: String, cwd: String?) -> Bool {
-        guard vendor == .claude ? claude : codex else { return false }
+        guard shows(vendor) else { return false }
         return !hiddenProjects.contains { hidden in
             let hidden = hidden.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !hidden.isEmpty else { return false }

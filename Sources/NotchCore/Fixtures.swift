@@ -2,7 +2,7 @@ import Foundation
 
 /// Made-up scenes for `--fixture <name>`: screenshots and checks without live agents.
 public enum Fixtures {
-    public static let names = ["one", "sub", "multi", "projects", "heavy", "ask", "question", "plan"]
+    public static let names = ["one", "sub", "multi", "projects", "heavy", "ask", "question", "plan", "glm"]
 
     public static func agents(_ name: String) -> [Agent]? {
         var n = 0
@@ -57,6 +57,13 @@ public enum Fixtures {
                     a(.codex, "gpt-6-luna", .low, "worker · scan", .done, parent: "fx-17"),
                     a(.claude, "opus", .xhigh, "v6/notch", .working, "agents-village"),
                     a(.codex, "gpt-6-astra", .high, "release-notes", .error, "hexhaven")]
+        case "glm":
+            return [a(.claude, "opus", .high, "fix/upload-compress", .working, act: "Bash · pnpm --filter api test"),
+                    a(.glm, "GLM-5.4", .xhigh, "add GLM support", .working, act: "Bash · swift build"),
+                    a(.glm, "GLM-5.4", .xhigh, "general-purpose", .working, parent: "fx-2", act: "Read · GLMSessions.swift"),
+                    a(.glm, "GLM-5.4", .high, "check the project rules", .waiting, "wedding-app", ask: "Bash · rm -rf dist"),
+                    a(.codex, "gpt-6.1-sol", .medium, "CONF-360", .done, "wedding-app"),
+                    a(.glm, "GLM-4.5-air", .medium, "release-notes", .working, "hexhaven")]
         case "ask", "question", "plan":
             return [a(.claude, "opus", .high, "fix/upload-compress", .working),
                     a(.claude, "haiku", .low, "Explore · " + Loc.t("routes", "роуты"), .working, parent: "fx-1"),
@@ -71,6 +78,10 @@ public enum Fixtures {
     public static func asks(_ name: String) -> [HookEvent] {
         if name == "question" { return [question] }
         if name == "plan" { return [plan] }
+        if name == "glm" {
+            return [HookEvent(vendor: .glm, name: "PermissionRequest", sessionId: "fx-4", tool: "Bash",
+                              detail: "rm -rf dist build", full: "rm -rf dist build")]
+        }
         guard name == "ask" else { return [] }
         return [HookEvent(vendor: .claude, name: "PermissionRequest", sessionId: "fx-1", tool: "Bash",
                           detail: "corepack pnpm --filter api exec vitest related --run",

@@ -54,6 +54,19 @@ struct BehaviorPrefs: Codable, Equatable {
     var hiddenProjects: [String] = []
     var claude = true
     var codex = true
+    var glm = true
+
+    init() {}
+    /// Settings saved before GLM was known have no `glm` key: everything else keeps its value, and GLM agents are shown.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        openOnRequest = try c.decodeIfPresent(Bool.self, forKey: .openOnRequest) ?? true
+        soundName = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Glass"
+        hiddenProjects = try c.decodeIfPresent([String].self, forKey: .hiddenProjects) ?? []
+        claude = try c.decodeIfPresent(Bool.self, forKey: .claude) ?? true
+        codex = try c.decodeIfPresent(Bool.self, forKey: .codex) ?? true
+        glm = try c.decodeIfPresent(Bool.self, forKey: .glm) ?? true
+    }
 }
 
 struct ShortcutPrefs: Codable, Equatable {

@@ -8,6 +8,7 @@ if CommandLine.arguments.contains("--lineage-child") {
 // Existing fixtures use temporary homes; ignore the developer’s real config roots.
 unsetenv("CLAUDE_CONFIG_DIR")
 unsetenv("CODEX_HOME")
+unsetenv("ZCODE_STORAGE_DIR")
 
 // Minimal XCTest stand-in: Command Line Tools ship no XCTest, and scripts/test.sh builds with plain swiftc.
 var failures = 0
@@ -418,6 +419,19 @@ run("widgetOverflowSteps") { widget.overflowSteps() }
 run("widgetUrgentSubagent") { widget.urgentSubagentStaysWhenFolded() }
 run("widgetPendingPins") { widget.pendingRequestPins() }
 run("widgetPlurals") { widget.russianPlurals() }
+
+// glm: ZCode's sessions, hooks and the third vendor
+let glm = GLMChecks()
+run("glmReaderStates") { try glm.readerStates() }
+run("glmReaderFollowsTheRun") { try glm.readerFollowsTheRun() }
+run("glmReaderLeavesTheStoreAlone") { try glm.readerLeavesTheStoreAlone() }
+run("glmReaderReportsWhatItCannotRead") { try glm.readerReportsWhatItCannotRead() }
+run("glmScannerListsZCodeSessions") { try glm.scannerListsZCodeSessions() }
+run("glmInstallerWritesZCodeHooks") { try glm.installerWritesZCodeHooks() }
+run("glmInstallerPutsTheSwitchBack") { try glm.installerPutsTheSwitchBack() }
+run("glmInstallerLeavesAnAbsentZCodeAlone") { try glm.installerLeavesAnAbsentZCodeAlone() }
+run("glmHookEventFromZCode") { try glm.hookEventFromZCode() }
+run("glmThirdVendorEverywhere") { try glm.thirdVendorEverywhere() }
 
 print(failures == 0 ? "OK \(ran) checks" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

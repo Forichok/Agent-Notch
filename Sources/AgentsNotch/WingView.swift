@@ -33,11 +33,10 @@ struct WingView: View {
                     }
                 }
             }
-        case let .counters(label, claude, codex, exceptions):
+        case let .counters(label, counts, exceptions):
             HStack(spacing: metrics.sessionGap) {
                 if let label { WingLabel(text: label, width: metrics.labelWidth(label)) }
-                WingCounter(vendor: .claude, count: claude)
-                WingCounter(vendor: .codex, count: codex)
+                ForEach(Vendor.allCases, id: \.self) { WingCounter(vendor: $0, count: counts[$0] ?? 0) }
                 ForEach(Array(exceptions.enumerated()), id: \.offset) { _, mark in WingStatusMark(mark: mark) }
             }
         }
