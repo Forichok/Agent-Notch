@@ -193,7 +193,7 @@ struct CardTabBody: View {
         let prompts = CardContent.prompts(detail)
         if let start = prompts.start {
             prompt(start, title: isSubagent ? Loc.t("Task from an agent", "Задача от агента") : Loc.t("First prompt", "Первый запрос"))
-        } else if prompts.later.isEmpty {
+        } else if prompts.later.isEmpty && !detail.promptsLimited {
             CardNotice(icon: "text.bubble", text: Loc.t("No prompts in the log yet", "Запросов в журнале пока нет"))
         } else {
             Text(Loc.t("The first prompt is too far back in the log", "Первый запрос слишком далеко в журнале"))
@@ -204,6 +204,11 @@ struct CardTabBody: View {
                 heading(Loc.t("Newest first", "Сначала новые"))
                 ForEach(Self.keyed(prompts.later) { ($0.at, $0.text) }, id: \.key) { prompt($0.value) }
             }
+        }
+        if detail.promptsLimited {
+            Text(Loc.t("Only recent prompts are shown. Open the session for the full conversation.",
+                       "Здесь видна часть запросов. Полная история — в чате агента."))
+                .font(.system(size: 11)).foregroundStyle(Ink.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 

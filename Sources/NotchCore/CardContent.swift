@@ -26,7 +26,7 @@ public enum CardContent {
     /// The start stays apart; later prompts come newest first, without the start repeated.
     public static func prompts(_ detail: AgentDetail) -> (start: UserPrompt?, later: [UserPrompt]) {
         var later = detail.prompts
-        if let start = detail.startPrompt, later.first == start { later.removeFirst() }
+        if !detail.promptsExcludeStart, let start = detail.startPrompt, later.first == start { later.removeFirst() }
         return (detail.startPrompt, later.reversed())
     }
 

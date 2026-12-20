@@ -79,6 +79,9 @@ public struct AgentDetail: Equatable, Sendable {
     public var meta: DetailMeta
     /// Log order, newest last; capped, so the first one may be gone in a long session.
     public var prompts: [UserPrompt]
+    public var promptsLimited = false
+    /// A later message can repeat the initial text, including when both have no timestamp.
+    var promptsExcludeStart = false
     /// What the session began with, kept even when the log is read from its tail.
     public var startPrompt: UserPrompt?
     public init(plan: [PlanItem] = [], files: [FileChange] = [], commands: [CommandRun] = [],

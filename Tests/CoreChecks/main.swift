@@ -182,6 +182,8 @@ let prompts = PromptChecks()
 run("promptsClaude") { try prompts.claude() }
 run("promptsCodex") { try prompts.codex() }
 run("promptsStartSurvivesTail") { try prompts.startSurvivesTail() }
+run("promptsBetweenHeadAndTail") { try prompts.betweenHeadAndTail() }
+run("promptsAtCut") { try prompts.promptAtCut() }
 run("promptsBounds") { try prompts.bounds() }
 run("promptsWrapped") { try prompts.wrapped() }
 run("promptsSubagent") { try prompts.subagent() }

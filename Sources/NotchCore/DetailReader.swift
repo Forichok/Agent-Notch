@@ -8,6 +8,7 @@ public enum DetailReader {
         guard let size = try? h.seekToEnd() else { return nil }
         let budget: UInt64 = 8 << 20
         var state = DetailState(vendor: vendor)
+        var afterFirst: UInt64 = 0
         state.subagent = agentId != nil
         if size > budget {
             state.tailed = true
@@ -24,6 +25,7 @@ public enum DetailReader {
                 if meta { state.metadata(r, subagent: agentId != nil) }
                 if state.detail.startPrompt == nil, let text = DetailState.prompt(r, vendor: vendor) {
                     state.detail.startPrompt = UserPrompt(text: text, at: LogText.time(r["timestamp"]))
+                    afterFirst = UInt64(read)
                 }
             }
         }
@@ -31,6 +33,8 @@ public enum DetailReader {
         guard (try? h.seek(toOffset: offset)) != nil,
               let data = try? h.read(upToCount: Int(size - offset)) else { return nil }
         var lines = data.split(separator: 10, omittingEmptySubsequences: false)
+        // The discarded fragment belongs to the prompt scan, including when the cut lands on a prompt.
+        let tailStart = offset + UInt64(lines.first?.count ?? 0)
         if offset > 0 { lines = Array(lines.dropFirst()) }
         var parsed = false
         for line in lines {
@@ -41,7 +45,13 @@ public enum DetailReader {
             state.prompt(r)
             if vendor == .claude { state.claude(r) } else { state.codex(r) }
         }
-        guard parsed else { return nil }
+        if offset > 0, agentId == nil {
+            if afterFirst < tailStart {
+                state.earlierPrompts(in: h, after: afterFirst, before: tailStart)
+            }
+            state.detail.promptsExcludeStart = state.detail.startPrompt != nil && afterFirst <= tailStart + 1
+        }
+        guard parsed || state.detail.startPrompt != nil || !state.detail.prompts.isEmpty else { return nil }
         return state.finish()
     }
 }
@@ -128,6 +138,47 @@ struct DetailState {
         if !text.isEmpty { detail.lastMessage = String(text.prefix(600)) }
     }
 
+    private static let promptLimit = 50
+
+    /// A large tool result can push the user's last reply out of the activity tail.
+    /// Search only for candidate user records, newest first. Keep command and file parsing bounded to the tail.
+    mutating func earlierPrompts(in file: FileHandle, after first: UInt64, before end: UInt64) {
+        let missing = Self.promptLimit - detail.prompts.count
+        guard missing > 0 else { detail.promptsLimited = true; return }
+        let length = min(end - first, 32 << 20)
+        let clipped = end - length > first
+        detail.promptsLimited = clipped
+        // One preceding LF distinguishes a full record at the edge from a partial one.
+        let count = length + (clipped ? 1 : 0)
+        guard (try? file.seek(toOffset: end - count)) != nil,
+              let data = try? file.read(upToCount: Int(count)), data.count == count else {
+            detail.promptsLimited = true
+            return
+        }
+        let newline = Data([10])
+        let marker = Data(#""user""#.utf8)
+        var earlier: [UserPrompt] = []
+        var upper = data.endIndex
+        while upper > data.startIndex,
+              let match = data.range(of: marker, options: .backwards, in: data.startIndex..<upper) {
+            let previous = data.range(of: newline, options: .backwards, in: data.startIndex..<match.lowerBound)
+            if clipped && previous == nil { break }
+            let start = previous?.upperBound ?? data.startIndex
+            let stop = data.range(of: newline, in: match.upperBound..<upper)?.lowerBound ?? upper
+            upper = previous?.lowerBound ?? data.startIndex
+            guard let r = try? JSONSerialization.jsonObject(with: data[start..<stop]) as? Rec,
+                  !(log.vendor == .claude && r["isSidechain"] as? Bool == true),
+                  let text = Self.prompt(r, vendor: log.vendor) else { continue }
+            earlier.append(UserPrompt(text: text, at: LogText.time(r["timestamp"])))
+            if earlier.count > missing {
+                detail.promptsLimited = true
+                break
+            }
+        }
+        if first == 0 && !detail.promptsLimited { detail.startPrompt = earlier.popLast() }
+        detail.prompts.insert(contentsOf: earlier.reversed(), at: 0)
+    }
+
     mutating func prompt(_ r: Rec) {
         guard let text = Self.prompt(r, vendor: log.vendor) else { return }
         detail.prompts.append(UserPrompt(text: text, at: LogText.time(r["timestamp"])))
@@ -182,8 +233,14 @@ struct DetailState {
     }
 
     mutating func finish() -> AgentDetail {
-        if !tailed { detail.startPrompt = detail.startPrompt ?? detail.prompts.first }
-        detail.prompts = subagent ? [] : Array(detail.prompts.suffix(50))
+        if !tailed || (!subagent && !detail.promptsLimited) {
+            detail.startPrompt = detail.startPrompt ?? detail.prompts.first
+        }
+        if !subagent && detail.prompts.count > Self.promptLimit {
+            detail.promptsLimited = true
+            detail.promptsExcludeStart = true
+        }
+        detail.prompts = subagent ? [] : Array(detail.prompts.suffix(Self.promptLimit))
         for (id, entry) in fileEvents where id.map({ !rejected.contains($0) }) ?? true { aggregate(entry) }
         detail.commands = Array(detail.commands.suffix(30))
         detail.errors = failures.filter { log.vendor == .codex || $0.value > 1 }.map { DetailError(text: $0.key, count: $0.value) }
