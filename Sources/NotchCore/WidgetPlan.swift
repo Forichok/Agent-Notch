@@ -29,6 +29,18 @@ public enum WidgetPlan {
         return build(sections, tree: tree, pinned: pinned, dropFinished: true, fold: true, capacity: capacity)
     }
 
+    /// Focusing is an explicit request for the entire project. Scroll instead of folding it to fit.
+    public static func focusedLines(_ projects: [ProjectNode], selection: ProjectNode,
+                                    tree: SessionTreeMode, order: SessionSort) -> [WidgetLine] {
+        let others = projects.filter { $0.id != selection.id && $0.worst.needsAttention }
+        let alerts = lines(others, tree: tree, capacity: 0).filter {
+            if case .attention = $0 { return true }
+            return false
+        }
+        let mine = ListFilter.sections([selection], grouped: false, order: order)
+        return alerts + lines(mine, tree: tree, capacity: .max)
+    }
+
     public static func cost(_ lines: [WidgetLine]) -> Int {
         lines.reduce(0) { sum, line in
             if case .attention = line { return sum + attentionCost }

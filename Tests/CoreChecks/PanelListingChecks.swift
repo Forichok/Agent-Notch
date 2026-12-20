@@ -52,5 +52,28 @@ struct PanelListingChecks {
         let family = PanelListing(projects: Tree.build(source), scope: .all, query: "", pinned: ["main", "child"])
         XCTAssertEqual(family.projects.first?.sessions.first?.kids.map(\.id), ["done"])
         XCTAssertEqual(family.attention.filter { $0.agent.id == "main" }.count, 1)
+        XCTAssertNil(family.treeSelection("main"))
+        XCTAssertEqual(family.treeSelection("done"), "done")
+    }
+}
+
+extension PanelListingChecks {
+    func focusAndKeyboard() {
+        let projects = Tree.build(agents)
+        for source in [projects, ListFilter.sections(projects, grouped: false, order: .attention)] {
+            let focus = PanelListing(projects: source, scope: .all, query: "", pinned: ["review"], focus: "Café")
+            XCTAssertEqual(focus.attention.map(\.id), ["review", "bad"])
+            XCTAssertEqual(focus.matches.map(\.id), ["main", "child", "done"])
+            XCTAssertEqual(focus.target(after: "main", step: -1)?.id, "done")
+            XCTAssertEqual(focus.target(after: "done", step: 1)?.id, "main")
+            XCTAssertEqual(focus.target(after: "gone", step: 0)?.id, "main")
+            let elsewhere = PanelListing(projects: source, scope: .all, query: "", pinned: [], focus: "Library")
+            XCTAssertTrue(elsewhere.projects.isEmpty)
+            XCTAssertEqual(elsewhere.matches.map(\.id), ["bad", "review"])
+        }
+        let kids = list(.all, "schema", pinned: ["review"])
+        XCTAssertEqual(kids.matches.map(\.id), ["child"])
+        XCTAssertNil(list(.all, "zzz", pinned: ["bad"]).target(after: nil, step: 1))
+        XCTAssertEqual(list(.all, "", pinned: ["review"]).matches.map(\.id), ["review", "bad", "main", "child", "done"])
     }
 }

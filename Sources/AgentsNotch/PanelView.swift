@@ -18,31 +18,47 @@ struct PanelView: View {
     @State private var scope: PanelScope = .all
     @State private var query = ""
     @State private var searching = false
+    @State private var history = false
+    @State private var project: String?
+    @State private var cursor: Agent.ID?
     @State private var visibleTicket: Int?
     @EnvironmentObject private var usage: UsageModel
     private var theme: Theme { settings.currentTheme }
-    private var filtering: Bool { scope != .all || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var filtering: Bool { searching || scope != .all || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         let projects = store.projects
         let hidden = settings.rows.subagentTree == .hidden
-        let agents = projects.flatMap(\.sessions).flatMap { session in
-            hidden ? [session.agent] + session.kids.filter { $0.state.needsAttention } : session.all
-        }
+        let agents = PanelActivity.visible(projects, hideChildren: hidden)
         let pending = store.hooks.pending.sorted { $0.delivery == .waiting && $1.delivery != .waiting }
+        let panorama = settings.showPanorama && pending.isEmpty
+        let focused = panorama ? projects.first { $0.id == project } : nil
+        let counts = focused.map { PanelActivity.visible([$0], hideChildren: hidden) } ?? agents
         let listing = PanelListing(projects: settings.listSections(projects), scope: scope, query: query,
-                                   pinned: pending.map(\.event.agentKey), hideChildren: hidden)
+                                   pinned: pending.map(\.event.agentKey), hideChildren: hidden, focus: focused?.id)
+        let target = searching ? listing.target(after: cursor, step: 0) : nil
         let list = VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 1).id("list-start")
-            content(listing, projects: projects, pending: pending)
+            requests(listing, pending: pending, multi: projects.count > 1, target: target?.id)
+            if history {
+                PanelHistory(history: store.activity.history, agents: agents, select: store.select)
+            } else {
+                sessions(listing, projects: projects, pending: pending, target: target?.id)
+            }
             UsageInline(usage: usage, settings: settings).id("limits")
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
         .background(MeasureListHeight())
         VStack(spacing: 0) {
-            PanelToolbar(agents: agents, actions: actions, scope: $scope, searching: $searching, query: $query) {
-                if let agent = listing.firstMatch { store.select(agent) }
-            }
+            PanelToolbar(agents: counts, actions: actions, scope: $scope, searching: $searching, query: $query,
+                         projects: projects, showPanorama: panorama, project: $project,
+                         history: $history, unread: store.activity.history.hasUnread,
+                         matches: listing.matches.count, move: { step in
+                cursor = searchTarget(step: step)?.id
+            }, submit: {
+                // The field editor can retain its original submit closure while the highlight moves.
+                if let agent = searchTarget(step: 0) { store.select(agent) }
+            })
             .fixedSize(horizontal: false, vertical: true)
             .background(MeasureListHeight())
             if scrolls {
@@ -62,6 +78,19 @@ struct PanelView: View {
                         .onChange(of: store.listJump) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
                         .onChange(of: scope) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
                         .onChange(of: query) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: focused?.id) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: history) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: searching) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: cursor) { _, id in
+                            guard let id else { return }
+                            if let request = pending.first(where: { $0.event.agentKey == id }) {
+                                proxy.scrollTo("request-\(request.ticket)")
+                            } else if listing.attention.contains(where: { $0.id == id }) {
+                                proxy.scrollTo("alert-" + id)
+                            } else {
+                                proxy.scrollTo("agent-" + id)
+                            }
+                        }
                 }
             } else { list }
             PanelFoot(usage: usage, agents: agents.filter { $0.state.isLive })
@@ -77,8 +106,23 @@ struct PanelView: View {
                 reset()
             }
         }
-        .onChange(of: scope) { _, _ in expanded.removeAll(); folded.removeAll() }
-        .onChange(of: query) { _, _ in expanded.removeAll(); folded.removeAll() }
+        .onChange(of: scope) { _, _ in showMatches() }
+        .onChange(of: query) { _, _ in showMatches() }
+        .onChange(of: searching) { _, _ in showMatches() }
+        .onChange(of: focused?.id) { _, name in
+            if name == nil { project = nil }
+            showMatches()
+        }
+        .onChange(of: history) { _, visible in
+            if visible { store.activity.markRead() }
+        }
+        .onChange(of: store.activity.history.hasUnread) { _, unread in
+            if unread && history && active { store.activity.markRead() }
+        }
+        .onChange(of: store.listJump) { _, _ in history = false }
+        .onChange(of: pending.first?.ticket) { _, ticket in
+            if ticket != nil { history = false }
+        }
         .frame(width: Self.width)
         .modifier(Glow(color: theme.glow))
         .themeSurface(theme).themed(theme)
@@ -86,20 +130,38 @@ struct PanelView: View {
         .foregroundStyle(Ink.text)
     }
 
+    private func searchTarget(step: Int) -> Agent? {
+        guard searching else { return nil }
+        let pending = store.hooks.pending.sorted { $0.delivery == .waiting && $1.delivery != .waiting }
+        let current = PanelListing(projects: settings.listSections(store.projects), scope: scope, query: query,
+                                   pinned: pending.map(\.event.agentKey), hideChildren: settings.rows.subagentTree == .hidden)
+        return current.target(after: cursor, step: step)
+    }
+
+    private func showMatches() {
+        cursor = nil
+        expanded.removeAll()
+        folded.removeAll()
+    }
+
     private func reset() {
+        project = nil
+        history = false
         scope = .all
         query = ""
     }
 
-    @ViewBuilder private func content(_ listing: PanelListing, projects: [ProjectNode], pending: [PendingAsk]) -> some View {
+    @ViewBuilder private func requests(_ listing: PanelListing, pending: [PendingAsk], multi: Bool,
+                                       target: Agent.ID?) -> some View {
         let first = pending.first { $0.delivery == .waiting }?.ticket
         let byAgent = Dictionary(listing.attention.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let multi = projects.count > 1
         // Keep the oldest actionable request next to the top edge, even with failed deliveries.
         ForEach(pending) { ask in
             if let item = byAgent[ask.event.agentKey] {
                 AttentionRow(item: item, multi: multi, store: store, ask: ask, first: ask.ticket == first,
                              shortcutVisible: !scrolls || ask.ticket == visibleTicket)
+                    .modifier(SearchMark(active: target == item.id && pending.first { $0.event.agentKey == item.id }?.ticket == ask.ticket))
+                    .id("request-\(ask.ticket)")
                     .background {
                         if scrolls && ask.ticket == first {
                             GeometryReader { geometry in
@@ -110,33 +172,40 @@ struct PanelView: View {
                     }
             }
         }
+    }
+
+    @ViewBuilder private func sessions(_ listing: PanelListing, projects: [ProjectNode], pending: [PendingAsk],
+                                       target: Agent.ID?) -> some View {
+        let multi = projects.count > 1
         ForEach(listing.attention.filter { item in !pending.contains { $0.event.agentKey == item.id } }) { item in
             AttentionRow(item: item, multi: multi, store: store, ask: nil)
+                .modifier(SearchMark(active: target == item.id)).id("alert-" + item.id)
         }
         if projects.isEmpty {
             PanelEmpty(filtered: false) { actions.openSettings(.connection) }
         } else if listing.firstMatch == nil {
             PanelEmpty(filtered: true, action: reset)
         }
+        let treeTarget = listing.treeSelection(target)
         ForEach(listing.projects) { project in
             let grouped = settings.rows.groupByProject
-            let closed = grouped && folded.contains(project.id)
+            let closed = grouped && folded.contains(project.id) && !project.all.contains { $0.id == treeTarget }
             if grouped {
                 ProjectHeader(project: project, closed: closed) {
                     if closed { folded.remove(project.id) } else { folded.insert(project.id) }
                 }
             }
             if !closed {
-                ForEach(project.sessions) { session($0) }
+                ForEach(project.sessions) { session($0, target: treeTarget) }
             }
         }
     }
 
-    @ViewBuilder private func session(_ session: SessionNode) -> some View {
+    @ViewBuilder private func session(_ session: SessionNode, target: Agent.ID?) -> some View {
         let mode = settings.rows.subagentTree
-        let open = mode.showsChildren(override: expanded[session.id] ?? (filtering ? true : nil), kids: session.kids)
+        let open = session.kids.contains { $0.id == target } || mode.showsChildren(override: expanded[session.id] ?? (filtering ? true : nil), kids: session.kids)
         let root = session.agent
-        Row(selected: store.selected == root.id, action: { store.select(root) }, open: { store.open(root) }) {
+        Row(selected: (searching ? target : store.selected) == root.id, action: { store.select(root) }, open: { store.open(root) }) {
             RowParts(agent: root, panel: true)
             if !session.kids.isEmpty && mode != .hidden {
                 let count = session.kids.count
@@ -156,15 +225,17 @@ struct PanelView: View {
                 .help(open ? Loc.t("Collapse subagents", "Свернуть субагентов") : Loc.t("Show subagents", "Показать субагентов"))
             }
         }
+        .modifier(SearchMark(active: target == root.id)).id("agent-" + root.id)
         if open {
             let done = session.doneKids
             let kids = filtering ? session.kids : session.liveKids
             let compactDone = !filtering && !done.isEmpty
             ForEach(Array(kids.enumerated()), id: \.element.id) { index, child in
-                Row(indent: true, last: !compactDone && index == kids.count - 1, selected: store.selected == child.id,
+                Row(indent: true, last: !compactDone && index == kids.count - 1, selected: (searching ? target : store.selected) == child.id,
                     action: { store.select(child) }, open: { store.open(child) }) {
                     RowParts(agent: child, small: true, panel: true)
                 }
+                .modifier(SearchMark(active: target == child.id)).id("agent-" + child.id)
             }
             if compactDone {
                 Row(indent: true, last: true, selected: done.contains { $0.id == store.selected },
@@ -191,6 +262,19 @@ struct PanelView: View {
                 }
             }
         }
+    }
+}
+
+private struct SearchMark: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            if active {
+                Capsule().fill(Ink.accent).frame(width: 3).padding(.leading, 5).padding(.vertical, 5)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

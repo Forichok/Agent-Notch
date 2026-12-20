@@ -47,6 +47,7 @@ final class Store: ObservableObject {
     let finisher = FinishNotifier()
     private var route = AnswerRoute()
     let usage = UsageModel()
+    let activity = PanelActivity()
     private let scanner = LogScanner()
     private let names = ProjectNames()
     private let queue = DispatchQueue(label: "agents-notch.scan", qos: .utility)

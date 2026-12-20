@@ -13,12 +13,43 @@ struct PanelToolbar: View {
     @Binding var scope: PanelScope
     @Binding var searching: Bool
     @Binding var query: String
+    let projects: [ProjectNode]
+    let showPanorama: Bool
+    @Binding var project: String?
+    @Binding var history: Bool
+    let unread: Bool
+    let matches: Int
+    let move: (Int) -> Void
     let submit: () -> Void
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
 
     private var searchHint: String { Loc.t("Find a session, project or branch", "Найти сессию, проект или ветку") }
+
+    private var historyTitle: String { Loc.t("Activity history", "История событий") }
+
+    @ViewBuilder private var lead: some View {
+        if history || project != nil {
+            let back = history ? Loc.t("Back to sessions", "Вернуться к сессиям") : Loc.t("All projects", "Все проекты")
+            Button {
+                if history { history = false } else { project = nil; scope = .all }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.accent)
+                    Text(history ? Loc.t("History", "История") : project ?? "")
+                        .font(.system(size: 14, weight: .semibold, design: theme.design))
+                        .truncationMode(.middle).lineLimit(1).foregroundStyle(Ink.strong)
+                }
+                .frame(minHeight: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(back).accessibilityLabel(back)
+        } else {
+            NotchEmblem().frame(width: 22, height: 18).accessibilityHidden(true)
+            Text("Agent Notch").font(.system(size: 14, weight: .semibold, design: theme.design))
+                .foregroundStyle(Ink.strong).padding(.leading, 4).fixedSize()
+        }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -30,17 +61,41 @@ struct PanelToolbar: View {
                         .font(.system(size: 13, design: theme.design))
                         .foregroundStyle(Ink.strong).tint(theme.color(.accent))
                         .onSubmit(submit)
+                        .onKeyPress(.downArrow) { move(1); return .handled }
+                        .onKeyPress(.upArrow) { move(-1); return .handled }
                         .onExitCommand { toggleSearch() }
                         .onAppear { DispatchQueue.main.async { focused = true } }
                         .padding(.leading, 5)
+                    if matches > 0 {
+                        HStack(spacing: 5) {
+                            Text(String(matches)).monospacedDigit().foregroundStyle(Ink.strong)
+                            Text("↑↓  ↩").foregroundStyle(Ink.secondary).accessibilityHidden(true)
+                        }
+                        .font(.system(size: 11, weight: .semibold)).fixedSize()
+                        .help(Loc.t("Use ↑↓ to choose a session and Return to open its card.",
+                                    "Выберите сессию стрелками ↑↓ и нажмите Return, чтобы открыть карточку."))
+                        .padding(.trailing, 4)
+                    }
                     PanelTool(icon: "xmark.circle.fill", title: Loc.t("Close search", "Закрыть поиск") + "  esc", action: toggleSearch)
                 } else {
-                    NotchEmblem().frame(width: 22, height: 18).accessibilityHidden(true)
-                    Text("Agent Notch").font(.system(size: 14, weight: .semibold, design: theme.design))
-                        .foregroundStyle(Ink.strong).padding(.leading, 4).fixedSize()
+                    lead
                     Spacer(minLength: 2)
                     KeepAwakeToggle().padding(.trailing, 4)
                     if !agents.isEmpty {
+                        let label = history ? Loc.t("Show sessions", "Показать сессии") : historyTitle
+                        let badge = unread && !history
+                        PanelTool(icon: history ? "list.bullet" : "clock.arrow.circlepath",
+                                  title: badge ? label + Loc.t(" · New events", " · Есть новые события") : label) {
+                            project = nil
+                            scope = .all
+                            history.toggle()
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if badge {
+                                Circle().fill(Ink.accent).frame(width: 5, height: 5)
+                                    .padding(2).allowsHitTesting(false)
+                            }
+                        }
                         PanelTool(icon: "magnifyingglass", title: searchHint, action: toggleSearch)
                     }
                     PanelTool(icon: "text.bubble", title: PromptText.menu + "  " + settings.shortcuts.vault.display, action: actions.openPrompts)
@@ -48,7 +103,17 @@ struct PanelToolbar: View {
                 }
             }
             .frame(height: 27)
-            if !agents.isEmpty {
+            if showPanorama && !history && !searching {
+                let frame = RoundedRectangle(cornerRadius: theme.id == .pixel ? 0 : min(10, theme.radius), style: theme.cornerStyle)
+                ProjectPanorama(projects: projects, focused: project) { name in
+                    scope = .all
+                    project = project == name ? nil : name
+                }
+                .frame(height: 86)
+                .clipShape(frame)
+                .overlay(frame.strokeBorder(Ink.rule, lineWidth: 0.5).allowsHitTesting(false))
+            }
+            if !history && !agents.isEmpty {
                 HStack(spacing: 3) {
                     ForEach(PanelScope.allCases, id: \.self) { section in
                         let count = agents.lazy.filter { section.includes($0.state) }.count
@@ -69,6 +134,7 @@ struct PanelToolbar: View {
 
     private func toggleSearch() {
         if searching { focused = false; query = "" }
+        if !searching { history = false; project = nil }
         searching.toggle()
         actions.focusSearch(searching)
     }

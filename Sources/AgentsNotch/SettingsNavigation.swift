@@ -52,7 +52,7 @@ extension SettingsSection {
     var searchTerms: [String] {
         switch self {
         case .appearance:
-            [SettingsText.theme, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
+            [SettingsText.theme, SettingsText.panorama, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
              WidgetMenuText.title, WidgetMenuText.style, WidgetMenuText.size, SettingsText.markSize, Loc.t("Detail level", "Подробность"), SettingsText.presetHelp] + ThemeID.allCases.map(SettingsText.theme)
                 + RowPart.allCases.map { SettingsText.name($0.rawValue) }
                 + CardTab.allCases.map { SettingsText.name($0.rawValue) }

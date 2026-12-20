@@ -31,12 +31,26 @@ public struct PanelListing {
 
     public private(set) var attention: [Attention] = []
     public private(set) var projects: [ProjectNode] = []
-    public private(set) var firstMatch: Agent?
+    public private(set) var matches: [Agent] = []
+    public var firstMatch: Agent? { matches.first }
 
-    public init(projects source: [ProjectNode], scope: PanelScope, query: String, pinned: [String], hideChildren: Bool = false) {
+    /// A parent can appear again in the tree to provide context for its children.
+    public func treeSelection(_ id: Agent.ID?) -> Agent.ID? {
+        attention.contains { $0.id == id } ? nil : id
+    }
+
+    public func target(after id: Agent.ID?, step: Int) -> Agent? {
+        guard !matches.isEmpty else { return nil }
+        let current = matches.firstIndex { $0.id == id } ?? 0
+        return matches[(current + step % matches.count + matches.count) % matches.count]
+    }
+
+    public init(projects source: [ProjectNode], scope: PanelScope, query: String, pinned: [String], hideChildren: Bool = false,
+                focus: String? = nil) {
+        var attentionMatches = Set<Agent.ID>()
         let queue = Dictionary(pinned.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        func matches(_ agent: Agent) -> Bool {
+        func accepts(_ agent: Agent) -> Bool {
             guard scope.includes(agent.state) else { return false }
             guard !words.isEmpty else { return true }
             let fields = [agent.title, agent.project, agent.vendor.title, agent.model, agent.branch,
@@ -49,17 +63,19 @@ public struct PanelListing {
             for session in project.sessions {
                 var kids: [Agent] = []
                 var includeRoot = false
+                let inFocus = focus == nil || focus == session.agent.project
                 for agent in session.all {
                     let held = queue[agent.id] != nil
                     if hideChildren && agent.id != session.id && !held && !agent.state.needsAttention { continue }
-                    let match = matches(agent)
-                    guard match || held else { continue }
+                    let match = inFocus && accepts(agent)
+                    guard match || held || (focus != nil && agent.state.needsAttention) else { continue }
                     if held || agent.state.needsAttention {
+                        if match { attentionMatches.insert(agent.id) }
                         attention.append(Attention(agent: agent, project: agent.project,
                                                    parent: agent.id == session.id ? nil : session.agent.title))
                     } else {
                         if agent.id == session.id { includeRoot = true } else { kids.append(agent) }
-                        if firstMatch == nil { firstMatch = agent }
+                        matches.append(agent)
                     }
                 }
                 if includeRoot || !kids.isEmpty { sessions.append(SessionNode(agent: session.agent, kids: kids)) }
@@ -70,6 +86,6 @@ public struct PanelListing {
             let a = queue[$0.id] ?? .max, b = queue[$1.id] ?? .max
             return a == b ? $0.agent.state < $1.agent.state : a < b
         }
-        firstMatch = attention.first { matches($0.agent) }?.agent ?? firstMatch
+        matches.insert(contentsOf: attention.filter { attentionMatches.contains($0.id) }.map(\.agent), at: 0)
     }
 }

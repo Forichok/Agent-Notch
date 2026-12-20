@@ -17,6 +17,18 @@ struct WidgetPlanChecks {
         }
     }
 
+    func focusKeepsEverySession() {
+        let warnings = (1...4).map { a("warning\($0)", .waiting, "other") }
+        for state in [AgentState.working, .done] {
+            let mine = (1...10).map { a("my\($0)", state, "selected") }
+            let projects = Tree.build(warnings + mine, includeFinished: true)
+            guard let focus = projects.first(where: { $0.name == "selected" }) else { return XCTFail("No focus") }
+            let lines = WidgetPlan.focusedLines(projects, selection: focus, tree: .auto, order: .name)
+            XCTAssertEqual(Set(ids(lines)), Set(mine.map(\.id) + warnings.map { "!" + $0.id }))
+            XCTAssertEqual(ids(lines).prefix(4).filter { $0.hasPrefix("!") }.count, 4)
+        }
+    }
+
     func projectsAreAlphabetical() {
         let p = Tree.build([a("z1", .working, "zeta"), a("a1", .waiting, "alpha"), a("m1", .working, "mid")])
         XCTAssertEqual(ids(WidgetPlan.lines(p, tree: .auto, capacity: 20)), ["#alpha", "!a1", "#mid", "m1", "#zeta", "z1"])

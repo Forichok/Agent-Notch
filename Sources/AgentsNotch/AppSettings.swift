@@ -22,6 +22,7 @@ final class AppSettings: ObservableObject {
             if oldValue == .terminal && theme != .terminal { themeMarks = true }
         }
     }
+    @Published var showPanorama: Bool { didSet { save(showPanorama, "showPanorama") } }
     /// The fourth mark style, «Как в теме»: kept apart from «markStyle», which «Терминал» falls back to.
     @Published var themeMarks: Bool { didSet { save(themeMarks, "themeMarks") } }
     var usesThemeMarks: Bool { themeMarks && theme != .terminal }
@@ -76,6 +77,7 @@ final class AppSettings: ObservableObject {
         vendorIcons = load("vendorIcons", VendorIconPrefs())
         appearance = load("appearance", AppearancePrefs())
         theme = load("theme", ThemeID.terminal)
+        showPanorama = load("showPanorama", true)
         themeMarks = load("themeMarks", false)
         wing = load("wing", WingPrefs())
         rows = load("rows", RowPrefs())
@@ -120,6 +122,7 @@ final class AppSettings: ObservableObject {
         vendorIcons = VendorIconPrefs()
         appearance = AppearancePrefs()
         theme = .terminal
+        showPanorama = true
         themeMarks = false
         wing = WingPrefs()
         rows = RowPrefs()

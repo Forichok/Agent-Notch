@@ -10,6 +10,11 @@ enum SettingsText {
     static var presetHelp: String { Loc.t("A preset sets up the row, the list, limits and the card at once.", "Пресет сразу настраивает строку, список, лимиты и карточку.") }
     static var own: String { Loc.t("Custom", "Своё") }
     static var theme: String { Loc.t("Theme", "Тема") }
+    static var panorama: String { Loc.t("Project harbor", "Гавань проектов") }
+    static var panoramaHelp: String {
+        Loc.t("Click a house to focus on a project. Requests stay visible. Medium and large widgets support the harbor in Midnight, Pixel and Terminal.",
+              "Нажмите на дом, чтобы выбрать проект. Запросы останутся видны. В среднем и большом виджетах гавань доступна в темах «Полночь», «Пиксель» и «Терминал».")
+    }
     static var themeMarks: String { Loc.t("As in the theme", "Как в теме") }
     static var marks: String { Loc.t("Agent icons", "Значки агентов") }
     static func theme(_ id: ThemeID) -> String {

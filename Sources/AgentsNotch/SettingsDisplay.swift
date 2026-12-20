@@ -35,6 +35,9 @@ struct SettingsAppearance: View {
         Form {
             Section {
                 SettingsLivePreview(settings: settings).listRowInsets(EdgeInsets())
+                Toggle(isOn: $settings.showPanorama) {
+                    SettingsLabel(SettingsText.panorama, hint: SettingsText.panoramaHelp)
+                }.toggleStyle(.switch).id(SettingsText.panorama)
                 SettingsPresetPicker(settings: settings).id(SettingsText.presetHelp)
             }
             Section {

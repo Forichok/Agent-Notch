@@ -49,6 +49,9 @@ run("panel attention") { PanelListingChecks().attention() }
 run("panel search") { PanelListingChecks().search() }
 run("panel queue order and hidden children") { PanelListingChecks().orderAndHidden() }
 run("panel nested requests") { PanelListingChecks().nestedRequests() }
+run("project focus and keyboard targets") { PanelListingChecks().focusAndKeyboard() }
+run("history observes transitions") { SessionHistoryChecks().transitions() }
+run("history drops invisible agents and limits entries") { SessionHistoryChecks().retention() }
 run("eggCalendar") { HouseEggChecks().calendar() }
 run("eggReplacementAndCounting") { HouseEggChecks().replacementAndCounting() }
 run("eggPhases") { HouseEggChecks().phases() }
@@ -420,6 +423,7 @@ run("houseGrowthLegacyMissing") { try HouseGrowthLegacyChecks().missingOrEmpty()
 run("houseSnapshotBadInput") { try HouseSnapshotChecks().badInput() }
 
 let widget = WidgetPlanChecks()
+run("widget keeps all sessions in a focused project") { widget.focusKeepsEverySession() }
 run("widgetAlphabetical") { widget.projectsAreAlphabetical() }
 run("widgetFits") { widget.everythingFitsUntouched() }
 run("widgetOverflowSteps") { widget.overflowSteps() }

@@ -79,7 +79,10 @@ final class NotchController {
     }
 
     private func render() {
-        let view = WingView(layout: store.layout).environmentObject(store.settings)
+        let projects = store.projects
+        store.activity.update(projects, settings: store.settings)
+        let layout = Wing.configuredLayout(projects, cramped: store.forceCramped || store.menuCramped, prefs: store.settings.wingDisplay)
+        let view = WingView(layout: layout).environmentObject(store.settings)
         if let a = notchAnchor {
             statusItem.map { NSStatusBar.system.removeStatusItem($0) }
             statusItem = nil
@@ -154,7 +157,7 @@ final class NotchController {
     }
 
     private func resizeList(_ contentHeight: CGFloat) {
-        listHeight = min(max(contentHeight, 40), 560)
+        listHeight = min(max(contentHeight, 40), 650)
         if listPanel.isVisible { placeList() }
     }
 
