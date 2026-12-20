@@ -16,9 +16,11 @@ struct ThemeMark: View {
     /// A mark borrowed from a dark theme onto a light surface takes Paper's state colours, the mirror of `onDark`.
     var onLight = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Group {
-            if animates {
+            if animates && !reduceMotion {
                 SurfaceTimeline(every: interval) { date in
                     let t = date.timeIntervalSinceReferenceDate
                     mark(t: t)

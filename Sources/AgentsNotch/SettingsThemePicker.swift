@@ -1,11 +1,11 @@
 import SwiftUI
 import NotchCore
 
-/// Five small panels, each drawn by its own theme, over a wallpaper so glass has something to show.
+/// Each swatch uses its own theme over the same desktop as the live preview.
 struct SettingsThemePicker: View {
     @ObservedObject var settings: AppSettings
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 10) {
             ForEach(ThemeID.allCases, id: \.self) { id in
                 ThemeSwatch(theme: .of(id), selected: settings.theme == id) { settings.theme = id }
             }
@@ -23,13 +23,20 @@ struct ThemeSwatch: View {
         Button(action: choose) {
             VStack(spacing: 6) {
                 ZStack {
-                    ThemeWallpaper()
+                    SettingsLandscape()
                     mini.padding(8)
                 }
-                .frame(height: 74)
+                .frame(height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: selected ? 2 : 0.5))
+                .overlay(alignment: .topTrailing) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .bold))
+                            .symbolRenderingMode(.palette).foregroundStyle(.white, Color.accentColor)
+                            .background(.white, in: Circle()).padding(4)
+                    }
+                }
                 Text(SettingsText.theme(theme.id)).font(.system(size: 11, weight: selected ? .semibold : .regular)).lineLimit(1)
             }
             .contentShape(Rectangle())

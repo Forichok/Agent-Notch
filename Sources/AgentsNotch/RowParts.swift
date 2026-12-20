@@ -11,18 +11,20 @@ private enum RowPartsText {
 struct RowParts: View {
     let agent: Agent
     var small = false
+    var panel = false
+    @Environment(\.theme) private var theme
     /// Parts the host draws itself, such as the widget's running time on the right.
     var excluding: Set<RowPart> = []
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var usage: UsageModel
 
     var body: some View {
-        RowPartsLayout {
+        RowPartsLayout(packActivity: panel) {
             ForEach(settings.visibleRowParts.filter { !excluding.contains($0) }, id: \.self) { part in
                 content(part).layoutValue(key: RowActivityLine.self, value: part == .activity)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, panel ? 5 : 3)
         // One registration per row: the context ring and the cost share the same log read.
         .background {
             if settings.rowPartShown(.context) || settings.rowPartShown(.cost) {
@@ -35,22 +37,33 @@ struct RowParts: View {
 
     @ViewBuilder private func content(_ part: RowPart) -> some View {
         switch part {
-        case .statusMark: AgentStatusMark(agent: agent, small: small)
+        case .statusMark: AgentStatusMark(agent: agent, small: small).frame(minWidth: panel ? 16 : nil)
         case .title:
             Text(settings.rows.titleSource == .branch ? (agent.branch ?? agent.title) : agent.title)
-                .lineLimit(1).truncationMode(.middle).frame(maxWidth: 170, alignment: .leading)
+                .font(.system(size: panel && !small ? 12.5 : 12, weight: panel && !small ? .medium : .regular, design: theme.design))
+                .foregroundStyle(panel && agent.state == .done ? Ink.dim : Ink.text)
+                .lineLimit(1).truncationMode(.middle).frame(maxWidth: panel ? 218 : 170, alignment: .leading)
+                .help(agent.title)
         case .project: metadata(agent.project, width: 110)
         case .model:
-            if let model = agent.shortModel { metadata(model, width: 80) }
+            if let model = agent.shortModel {
+                metadata(model, width: 80).help(agent.model ?? model)
+            }
         case .effort:
             if agent.effort != nil { EffortBars(effort: agent.effort) }
         case .branch:
-            if let branch = agent.branch, !branch.isEmpty { metadata(RowPartsText.branch(branch), width: 110) }
+            if let branch = agent.branch, !branch.isEmpty,
+               !panel || !settings.rowPartShown(.title) || (settings.rows.titleSource != .branch && branch != agent.title) {
+                metadata(RowPartsText.branch(branch), width: 115).help(branch)
+            }
         case .worktree:
             if let worktree = agent.worktree, !worktree.isEmpty { metadata(RowPartsText.worktree(worktree), width: 110) }
         case .activity:
             if (agent.state == .working || agent.interrupted), let activity = agent.activity, !activity.isEmpty {
-                Text(activity).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(dim)
+                Text(activity).font(.system(size: panel ? 11 : 10.5, design: agent.helperCount > 0 ? theme.design : .monospaced))
+                    .foregroundStyle(agent.interrupted ? Ink.error : dim)
+                    .padding(.leading, panel && settings.visibleRowParts.first == .statusMark ? 22 : 0)
+                    .help(activity)
                     .lineLimit(1).truncationMode(.tail)
             }
         case .runningTime:
@@ -74,7 +87,7 @@ struct RowParts: View {
     }
 
     private func metadata(_ text: String, width: CGFloat) -> some View {
-        Text(text).font(.system(size: 10.5)).foregroundStyle(dim)
+        Text(text).font(.system(size: panel ? 11 : 10.5)).monospacedDigit().foregroundStyle(dim)
             .lineLimit(1).truncationMode(.middle).frame(maxWidth: width, alignment: .leading)
     }
 }

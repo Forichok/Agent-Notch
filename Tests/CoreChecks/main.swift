@@ -45,6 +45,10 @@ func run(_ name: String, _ body: () throws -> Void) {
     do { try body() } catch { report("threw \(error)", #fileID, #line) }
 }
 
+run("panel attention") { PanelListingChecks().attention() }
+run("panel search") { PanelListingChecks().search() }
+run("panel queue order and hidden children") { PanelListingChecks().orderAndHidden() }
+run("panel nested requests") { PanelListingChecks().nestedRequests() }
 run("eggCalendar") { HouseEggChecks().calendar() }
 run("eggReplacementAndCounting") { HouseEggChecks().replacementAndCounting() }
 run("eggPhases") { HouseEggChecks().phases() }

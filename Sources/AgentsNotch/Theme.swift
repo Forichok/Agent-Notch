@@ -66,21 +66,22 @@ struct Theme {
 extension Theme {
     private static func white(_ w: Double, _ a: Double = 1) -> Color { Color(white: w, opacity: a) }
     private static func rgb(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color { Color(red: r, green: g, blue: b, opacity: a) }
-    private static let amber = rgb(1, 0.69, 0.12)
-    private static let red = rgb(1, 0.27, 0.23)
-    private static let green = rgb(0.19, 0.82, 0.35)
+    private static let amber = rgb(1, 0.75, 0.32)
+    private static let red = rgb(1, 0.47, 0.45)
+    private static let green = rgb(0.34, 0.85, 0.65)
 
-    /// The original look: flat graphite, amber for what needs you.
+    /// A graphite surface with warm signal colours and a cool edge against the desktop.
     static let terminal = Theme(
-        id: .terminal, scheme: .dark, radius: 12, pillRadius: 6, rowInset: 0, rowRadius: 0, design: .default,
-        headingFont: .system(size: 11.5, weight: .semibold), headingUppercase: false,
+        id: .terminal, scheme: .dark, radius: 18, pillRadius: 7, rowInset: 7, rowRadius: 10, design: .default,
+        headingFont: .system(size: 12, weight: .semibold), headingUppercase: false,
         colors: [
-            .text: white(0.92), .strong: .white, .secondary: white(0.68), .dim: white(0.56), .faint: white(0.23),
-            .rule: white(0.17), .hover: white(0.15), .inset: white(0.14), .option: white(0.19), .optionOn: white(0.27),
-            .pill: white(0.23), .pillText: .white, .pillStroke: .clear, .primary: amber, .primaryText: .black,
-            .waitingBg: rgb(0.17, 0.16, 0.1), .errorBg: rgb(0.17, 0.11, 0.11),
-            .waiting: amber, .error: red, .working: green, .code: white(0.92), .accent: amber,
-            .usageAmber: rgb(0.94, 0.69, 0.24), .usageRed: rgb(0.96, 0.35, 0.32), .askText: white(0.85),
+            .text: rgb(0.91, 0.92, 0.95), .strong: .white, .secondary: rgb(0.76, 0.79, 0.84),
+            .dim: rgb(0.61, 0.65, 0.71), .faint: white(1, 0.19), .rule: white(1, 0.11),
+            .hover: white(1, 0.067), .inset: white(0, 0.21), .option: white(1, 0.075), .optionOn: white(1, 0.14),
+            .pill: white(1, 0.105), .pillText: .white, .pillStroke: white(1, 0.15), .primary: amber, .primaryText: rgb(0.12, 0.08, 0.01),
+            .waitingBg: rgb(1, 0.69, 0.2, 0.082), .errorBg: rgb(1, 0.37, 0.36, 0.10),
+            .waiting: amber, .error: red, .working: green, .code: rgb(0.95, 0.95, 0.97), .accent: amber,
+            .usageAmber: amber, .usageRed: red, .askText: white(0.9),
         ])
 
     /// Liquid Glass: the desktop shows through, a lit rim, capsule controls, white primary like system sheets.
@@ -238,13 +239,13 @@ extension Theme {
         id: .pixel, scheme: .dark, radius: 0, pillRadius: 0, rowInset: 6, rowRadius: 0, design: .monospaced,
         headingFont: .system(size: 11, weight: .black, design: .monospaced), headingUppercase: true,
         colors: [
-            .text: .white, .strong: .white, .secondary: Color(red: 0.75, green: 0.8, blue: 1), .dim: Color(red: 0.55, green: 0.6, blue: 0.9),
-            .faint: Color(red: 0.4, green: 0.45, blue: 0.85), .rule: .white, .hover: Color(red: 0.25, green: 0.3, blue: 0.75),
-            .inset: Color(red: 0.12, green: 0.14, blue: 0.4), .option: Color(red: 0.16, green: 0.18, blue: 0.5), .optionOn: Color(red: 0.95, green: 0.3, blue: 0.4),
+            .text: .white, .strong: .white, .secondary: Color(red: 0.75, green: 0.8, blue: 1), .dim: Color(red: 0.66, green: 0.72, blue: 0.97),
+            .faint: Color(red: 0.4, green: 0.45, blue: 0.85), .rule: rgb(0.55, 0.64, 1, 0.38), .hover: rgb(0.25, 0.33, 0.76, 0.56),
+            .inset: Color(red: 0.12, green: 0.14, blue: 0.4), .option: Color(red: 0.16, green: 0.18, blue: 0.5), .optionOn: rgb(0.235, 0.303, 0.618),
             .pill: Color(red: 0.2, green: 0.24, blue: 0.62), .pillText: .white, .pillStroke: .white,
             .primary: Color(red: 1, green: 0.82, blue: 0.1), .primaryText: Color(red: 0.08, green: 0.06, blue: 0.2),
-            .waitingBg: Color(red: 0.35, green: 0.22, blue: 0.5), .errorBg: Color(red: 0.5, green: 0.12, blue: 0.25),
-            .waiting: Color(red: 1, green: 0.82, blue: 0.1), .error: Color(red: 1, green: 0.35, blue: 0.4), .working: Color(red: 0.35, green: 0.95, blue: 0.4),
+            .waitingBg: rgb(0.216, 0.191, 0.422), .errorBg: rgb(0.32, 0.115, 0.29),
+            .waiting: Color(red: 1, green: 0.82, blue: 0.1), .error: rgb(1, 0.51, 0.54), .working: Color(red: 0.35, green: 0.95, blue: 0.4),
             .code: Color(red: 0.6, green: 1, blue: 1), .accent: Color(red: 1, green: 0.82, blue: 0.1),
         ],
         hardShadow: false)
@@ -317,7 +318,9 @@ struct ThemeSurface: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: theme.cornerStyle)
         switch theme.id {
         case .terminal:
-            shape.fill(Color(white: 0.11))
+            shape.fill(LinearGradient(colors: [Color(red: 0.125, green: 0.14, blue: 0.168),
+                                               Color(red: 0.077, green: 0.085, blue: 0.107)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
         case .glass:
             ZStack {
                 if snapshot { shape.fill(Color(red: 0.16, green: 0.19, blue: 0.27).opacity(0.86)) } else { GlassBlur().clipShape(shape) }
@@ -423,16 +426,19 @@ struct ThemeSurface: View {
             }
         case .pixel:
             ZStack {
-                Rectangle().fill(LinearGradient(colors: [Color(red: 0.1, green: 0.12, blue: 0.38), Color(red: 0.05, green: 0.06, blue: 0.22)],
+                Rectangle().fill(LinearGradient(colors: [Color(red: 0.104, green: 0.125, blue: 0.32),
+                                                         Color(red: 0.048, green: 0.061, blue: 0.18)],
                                                 startPoint: .top, endPoint: .bottom))
-                // A coarse 2×2 dither, so the gradient bands like an old palette.
+                // A single batched path fades the pixel texture out before it reaches the text.
                 Canvas { ctx, size in
-                    var y: CGFloat = 0
-                    while y < size.height {
-                        var x: CGFloat = (Int(y / 2) % 2 == 0) ? 0 : 2
-                        while x < size.width { ctx.fill(Path(CGRect(x: x, y: y, width: 2, height: 2)), with: .color(.black.opacity(0.12))); x += 4 }
-                        y += 2
+                    var dots = Path()
+                    for y in stride(from: 0, to: min(90, Int(size.height)), by: 3) {
+                        for x in stride(from: y % 2 == 0 ? 0 : 3, to: Int(size.width), by: 6) {
+                            dots.addRect(CGRect(x: x, y: y, width: 2, height: 2))
+                        }
                     }
+                    ctx.fill(dots, with: .linearGradient(Gradient(colors: [.white.opacity(0.09), .clear]),
+                                                        startPoint: .zero, endPoint: CGPoint(x: 0, y: 90)))
                 }
             }
         case .ducks:
@@ -536,7 +542,8 @@ struct ThemeRim: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: theme.cornerStyle)
         switch theme.id {
         case .terminal:
-            shape.strokeBorder(Color(white: 0.23), lineWidth: 0.5)
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.085), .white.opacity(0.13)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
         case .glass:
             ZStack {
                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12), .white.opacity(0.05), .white.opacity(0.22)],
@@ -575,8 +582,8 @@ struct ThemeRim: View {
             }
         case .pixel:
             ZStack {
-                SteppedRect(step: 4, inset: 1.5).stroke(Color.white, lineWidth: 3)
-                SteppedRect(step: 4, inset: 5).stroke(Color(red: 0.45, green: 0.5, blue: 0.95), lineWidth: 1)
+                SteppedRect(step: 4, inset: 1).stroke(Color(red: 0.78, green: 0.85, blue: 1), lineWidth: 2)
+                SteppedRect(step: 4, inset: 4.5).stroke(Color(red: 0.38, green: 0.46, blue: 0.8), lineWidth: 1)
             }
         case .ducks:
             ZStack {

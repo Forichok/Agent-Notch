@@ -12,13 +12,15 @@ struct StatusMark: View {
     var symbol: String? = nil
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Group {
-            if state == .working {
+            if state == .working && !reduceMotion {
                 SurfaceTimeline(every: 0.25) { date in
                     drawing.opacity(0.86 + 0.14 * sin(date.timeIntervalSinceReferenceDate * 2))
                 }
-            } else if state == .waiting {
+            } else if state == .waiting && !reduceMotion {
                 SurfaceTimeline(every: 0.5) { date in
                     drawing.opacity(Int(date.timeIntervalSinceReferenceDate * 2) % 2 == 0 ? 1 : 0.4)
                 }

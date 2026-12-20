@@ -52,7 +52,9 @@ Subagents are smaller and sit next to their parent. Past six agents in a project
 </tr>
 </table>
 
-Nothing is approved without your click or shortcut. “Always allow” is Claude Code only. If nobody answers in 100 seconds, the agent asks in its own window as usual.
+Click a counter to filter the list or use the magnifying glass to search. Try `codex upload` to find a Codex session with “upload” in its project, branch, title or current activity. Press <kbd>↩</kbd> to open the first match. Pending requests stay at the top even when they don’t match.
+
+Shortcuts only answer the oldest request after it has been fully in view for half a second. In Claude Code, choose “Always…” to review the rule before saving it. If nobody answers in 100 seconds, the agent asks in its own window as usual.
 
 ZCode opens its own permission window at the same time as the notch shows the request: answer in either place, the first answer counts. For GLM the notch takes permissions only; questions and plans stay in ZCode's window.
 
@@ -148,6 +150,8 @@ Requires macOS 14+ on Apple Silicon.
 | <kbd>⌃⌥A</kbd> | Open or close the list |
 | <kbd>⌃⌥Y</kbd> / <kbd>⌃⌥N</kbd> | Allow / deny the oldest request |
 | <kbd>⌃⌥P</kbd> | Paste a saved prompt or a skill call; <kbd>⇥</kbd> switches between them |
+| <kbd>⌘P</kbd> in the picker | Expand or collapse the preview |
+| <kbd>⌘F</kbd> in Settings | Find a setting |
 | Double-click a row | Open that agent's window |
 | Right-click the wing | Hooks, sound, open at login, quit |
 

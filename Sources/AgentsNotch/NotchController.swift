@@ -15,6 +15,7 @@ final class NotchController {
     private lazy var cardPanel = CardPanel(store: store, list: listPanel) { [weak self] in self?.hideList() }
     private let wingHost: ClickHost
     private var statusItem: NSStatusItem?
+    private var searching = false
     private var listHeight: CGFloat = 200
     private var outsideMonitor: Any?
     private var settingsShortcut: SettingsListShortcut?
@@ -27,8 +28,23 @@ final class NotchController {
         wingHost = ClickHost(rootView: AnyView(EmptyView()))
         wingHost.onClick = { [weak self] in self?.toggleList() }
         wingHost.onRightClick = { [weak self] event in self?.showMenu(event) }
+        listPanel.hasShadow = true
+        let actions = PanelActions(focusSearch: { [weak self] active in
+            guard let self else { return }
+            self.searching = active
+            self.listPanel.wantsKey = active || self.store.hooks.pending.contains(where: \.needsTyping)
+            if active { self.listPanel.makeKey() }
+            else if !self.listPanel.wantsKey { self.listPanel.resignKey() }
+        }, openSettings: { [weak self] section in
+            self?.hideList()
+            if let section { SettingsWindow.shared.open(section) }
+            else { SettingsWindow.shared.show() }
+        }, openPrompts: { [weak self] in
+            self?.hideList()
+            self?.onPrompts()
+        })
         let list = NSHostingView(rootView: ActiveSurface(activity: listActivity) {
-            PanelView(store: store) { [weak self] h in self?.resizeList(h) }
+            PanelView(store: store, actions: actions) { [weak self] h in self?.resizeList(h) }
                 .environmentObject(store.settings).environmentObject(store.usage)
         })
         list.sizingOptions = [] // resizeList sizes the panel; see DesktopWidget.makePanel
@@ -89,7 +105,7 @@ final class NotchController {
             }
             wingHost.frame = NSRect(x: 0, y: 0, width: w, height: 22)
         }
-        listPanel.wantsKey = store.hooks.pending.contains(where: \.needsTyping)
+        listPanel.wantsKey = searching || store.hooks.pending.contains(where: \.needsTyping)
         if listPanel.isVisible { placeList() }
     }
 
@@ -110,6 +126,7 @@ final class NotchController {
     }
 
     func showList() {
+        store.listJump &+= 1
         if listPanel.isVisible { return }
         KeepAwakeModel.shared.refresh()
         placeList()
@@ -142,7 +159,7 @@ final class NotchController {
     }
 
     private func placeList() {
-        let width: CGFloat = 380
+        let width = PanelView.width
         let anchor: NSRect = {
             if let a = notchAnchor { return NSRect(x: a.x, y: a.top - a.height, width: 0, height: a.height) }
             if let b = statusItem?.button, let w = b.window { return w.convertToScreen(b.convert(b.bounds, to: nil)) }
@@ -151,7 +168,9 @@ final class NotchController {
         let screen = NSScreen.screens.first { $0.frame.contains(anchor.origin) } ?? NSScreen.main
         var x = anchor.maxX - width + 40
         if let f = screen?.visibleFrame { x = min(max(x, f.minX + 8), f.maxX - width - 8) }
-        listPanel.setFrame(NSRect(x: x, y: anchor.minY - 6 - listHeight, width: width, height: listHeight), display: true)
+        let available = screen.map { anchor.minY - $0.visibleFrame.minY - 14 } ?? listHeight
+        let height = min(listHeight, max(40, available))
+        listPanel.setFrame(NSRect(x: x, y: anchor.minY - 6 - height, width: width, height: height), display: true)
         cardPanel.place(nextTo: listPanel)
     }
 

@@ -6,6 +6,7 @@ enum SkillText {
     static var tab: String { Loc.t("Skills", "Скиллы") }
     static var search: String { Loc.t("Search skills", "Поиск скиллов") }
     static var all: String { Loc.t("All", "Все") }
+    static var noneHere: String { Loc.t("No installed skills", "Скиллы не найдены") }
     static var none: String { Loc.t("No skills found in ~/.claude, ~/.codex or your projects.", "Скиллов не нашлось ни в ~/.claude, ни в ~/.codex, ни в проектах.") }
     static var noneSelected: String { Loc.t("Pick a skill on the left.", "Выберите скилл слева.") }
     static var scanning: String { Loc.t("Looking for skills…", "Ищу скиллы…") }

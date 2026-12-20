@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import NotchCore
 
 /// English by default, Russian when the system is Russian (see `Loc`). Plain words: no hooks, chips, effort or worktree in what people read.
@@ -30,7 +29,7 @@ enum SettingsText {
         case .ducks: Loc.t("Rubber Ducks", "Уточки")
         }
     }
-    static var markSize: String { Loc.t("Size", "Размер") }
+    static var markSize: String { Loc.t("Icon size", "Размер значков") }
     static var inRow: String { Loc.t("In the agent row", "В строке агента") }
     static var order: String { Loc.t("Order…", "Порядок…") }
     static var orderTitle: String { Loc.t("Row order", "Порядок в строке") }
@@ -123,7 +122,6 @@ enum SettingsText {
     static var cancel: String { Loc.t("Cancel", "Отмена") }
     static var about: String { Loc.t("About", "О приложении") }
     static var license: String { Loc.t("MIT License", "Лицензия MIT") }
-    static var github: String { Loc.t("GitHub link coming later", "Ссылка на GitHub появится позже") }
     static var version: String { Loc.t("Version", "Версия") }
 
     static var moveUp: String { Loc.t("Up", "Выше") }
@@ -194,26 +192,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .appearance: "circle.lefthalf.filled"
         case .list: "list.bullet"
-        case .requests: "questionmark"
+        case .requests: "exclamationmark.bubble"
         case .sounds: "speaker.wave.2.fill"
         case .vault: "text.quote"
         case .limits: "gauge.with.dots.needle.33percent"
         case .house: "house.fill"
         case .connection: "powerplug.fill"
         case .general: "gearshape.fill"
-        }
-    }
-    var tint: Color {
-        switch self {
-        case .appearance: Color(red: 0.04, green: 0.52, blue: 1)
-        case .list: Color(red: 0.37, green: 0.36, blue: 0.9)
-        case .requests: Color(red: 1, green: 0.62, blue: 0.04)
-        case .sounds: Color(red: 0.84, green: 0.28, blue: 0.44)
-        case .vault: Color(red: 0.62, green: 0.36, blue: 0.9)
-        case .limits: Color(red: 0.19, green: 0.69, blue: 0.78)
-        case .house: Color(red: 0.93, green: 0.45, blue: 0.3)
-        case .connection: Color(red: 0.2, green: 0.78, blue: 0.35)
-        case .general: Color(white: 0.56)
         }
     }
 }

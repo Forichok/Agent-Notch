@@ -129,10 +129,10 @@ struct SettingsGeneral: View {
                 } label: { SettingsLabel(SettingsText.resetAll, hint: SettingsText.resetAllHelp) }
             }
             Section(SettingsText.about) {
-                LabeledContent("Agents Notch", value: SettingsText.version + " " +
+                LabeledContent("Agent Notch", value: SettingsText.version + " " +
                                (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"))
                 Text(SettingsText.license)
-                Text(SettingsText.github).foregroundStyle(.secondary)
+                Link("GitHub", destination: URL(string: "https://github.com/Forichok/Agent-Notch")!)
             }
         }
         .confirmationDialog(SettingsText.resetConfirm, isPresented: $confirmReset) {

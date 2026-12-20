@@ -28,8 +28,10 @@ struct MarkView: View {
     let mark: Mark
     var size: CGFloat = 6
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        if mark.state == .waiting {
+        if mark.state == .waiting && !reduceMotion {
             SurfaceTimeline(every: 0.5) { date in
                 shape.opacity(Int(date.timeIntervalSinceReferenceDate * 2) % 2 == 0 ? 1 : 0.25)
             }

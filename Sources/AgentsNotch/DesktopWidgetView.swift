@@ -135,11 +135,9 @@ struct DesktopWidgetView: View {
         .padding(.top, 2)
         .background(GeometryReader { g in Color.clear.onAppear { listHeight = g.size.height }.onChange(of: g.size.height) { _, h in listHeight = h } })
         // Many requests or a long plan can outgrow the display; then the list scrolls instead of leaving the screen.
-        if listHeight > model.maxListHeight {
-            ScrollView { rows }.frame(height: model.maxListHeight)
-        } else {
-            rows
-        }
+        // Preserve row identity when expanding command text crosses the scroll threshold.
+        ScrollView { rows }
+            .frame(height: min(max(1, listHeight), model.maxListHeight))
     }
 
     @ViewBuilder private func line(_ line: WidgetLine, projects: [ProjectNode]) -> some View {
@@ -220,7 +218,7 @@ private struct ArmedRow<Content: View>: View {
             .onChange(of: key) { _, _ in armed = false }
             .task(id: key) {
                 armed = false
-                try? await Task.sleep(for: .milliseconds(500))
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 armed = true
             }
     }

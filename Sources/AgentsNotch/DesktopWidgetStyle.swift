@@ -10,7 +10,10 @@ struct WidgetHero: View {
     @Environment(\.theme) private var theme
 
     private var numberSize: CGFloat { size == .small ? 44 : 60 }
-    private var title: String { live == 0 ? WidgetText.idle : WidgetText.working(live) }
+    private var title: String {
+        if live == 0 { return WidgetText.idle }
+        return waiting + errors > 0 ? WidgetText.active(live) : WidgetText.working(live)
+    }
 
     var body: some View {
         Group {

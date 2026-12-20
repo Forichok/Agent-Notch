@@ -22,12 +22,19 @@ final class Store: ObservableObject {
     @Published private(set) var hooks = HookState() {
         didSet {
             let first = hooks.pending.first(where: { $0.delivery == .waiting })?.ticket
-            if first != hinted?.ticket { hinted = first.map { ($0, Date().timeIntervalSince1970) } }
+            if first != hinted?.ticket { hinted = nil }
             rememberHookOutput()
         }
     }
     /// The request the hotkeys answer and since when it has been the one shown with them.
     private var hinted: (ticket: Int, since: Double)?
+    @Published var listJump = 0
+    /// A mounted row may be scrolled out of the viewport. Restart the grace period when it reappears.
+    func showingShortcut(for ticket: Int?) {
+        guard ticket != hinted?.ticket else { return }
+        hinted = ticket.map { ($0, Date().timeIntervalSince1970) }
+    }
+
     /// When the list panel was last opened; nil while it is closed. Set by NotchController.
     var listShownAt: Double?
     /// Set by MenuWatcher when the frontmost app's menu reaches the wing.
@@ -312,9 +319,15 @@ final class Store: ObservableObject {
         }
     }
 
+    /// The next queued request can move under the pointer before the second mouse-up.
+    private var repeatedClick: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown else { return false }
+        return event.clickCount > 1
+    }
+
     /// The human's answer from the notch. `.pass` hands the question back to the agent's own window.
     func decide(_ p: PendingAsk, _ d: HookDecision) {
-        guard hooks.send(p) else { return }
+        guard !repeatedClick, hooks.send(p) else { return }
         // Hand-back prints no decision and needs no stdout receipt.
         if d == .pass {
             hooks.resolve(p.ticket)
@@ -332,7 +345,7 @@ final class Store: ObservableObject {
 
     /// "Всегда": allow and keep the rule. Claude gets it in the reply; for Codex the app writes the rule file and the reply is a plain allow.
     func decideAlways(_ p: PendingAsk) {
-        guard hooks.pending.contains(where: { $0.ticket == p.ticket && $0.toolUseID == p.toolUseID && $0.delivery == .waiting }), !p.event.needsClick, let rule = AlwaysRule.suggest(for: p.event) else { return }
+        guard !repeatedClick, hooks.pending.contains(where: { $0.ticket == p.ticket && $0.toolUseID == p.toolUseID && $0.delivery == .waiting }), !p.event.needsClick, let rule = AlwaysRule.suggest(for: p.event) else { return }
         if p.event.vendor == .codex {
             if let prefix = rule.prefix {
                 do { try CodexRules.add(prefix: prefix, home: FileManager.default.homeDirectoryForCurrentUser) }
