@@ -150,12 +150,31 @@ struct PromptChecks {
         func size(_ row: Rec) throws -> Int { try JSONSerialization.data(withJSONObject: row).count + 1 }
         let length = try bytes - size(tail) - size(cut) / 2 - size(["type": "padding", "value": ""])
         let padding: Rec = ["type": "padding", "value": String(repeating: "x", count: length)]
-        let before: [Rec] = [start] + (1...60).map { user("step \($0)") } + [cut]
+        let header: Rec = ["type": "padding", "value": String(repeating: "x", count: 128 << 10)]
+        let before: [Rec] = [start, header] + (1...60).map { user("step \($0)") } + [cut]
         try detail.fixture(before + [padding, tail]) { path in
+            let bytesOnDisk = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe).count
+            XCTAssertTrue(bytesOnDisk > 8 << 20, "exercise the bounded tail")
             let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
             XCTAssertEqual(d.startPrompt?.text, "start")
             XCTAssertEqual(d.prompts.count, 50)
             XCTAssertEqual(d.prompts.suffix(2).map(\.text), ["cut", "tail"])
+        }
+        // The extra scan must accept a complete record starting exactly at its left edge.
+        try detail.fixture([start, header, cut]) { path in
+            let file = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+            defer { try? file.close() }
+            _ = try file.seekToEnd()
+            try file.write(contentsOf: Data("{}".utf8))
+            let spaces = try (32 << 20) - size(cut) - 2
+            let block = Data(repeating: 32, count: 1 << 20)
+            for _ in 0..<(spaces / block.count) { try file.write(contentsOf: block) }
+            try file.write(contentsOf: block.prefix(spaces % block.count))
+            try file.write(contentsOf: Data([10]))
+            try file.write(contentsOf: JSONSerialization.data(withJSONObject: tail))
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertTrue(d.promptsLimited)
+            XCTAssertEqual(d.prompts.map(\.text), ["cut", "tail"])
         }
         let screenshot: Rec = ["type": "padding", "value": String(repeating: "x", count: 9 << 20)]
         try detail.fixture([start, start, cut, screenshot]) { path in

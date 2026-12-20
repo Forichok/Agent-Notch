@@ -57,6 +57,20 @@ struct CardChecks {
         XCTAssertEqual(CardContent.tabs(blocks: CardBlock.allCases), [.done, .remaining, .files, .log, .prompts])
     }
 
+    func relatedTabs() {
+        let start = UserPrompt(text: "start", at: nil), next = UserPrompt(text: "check", at: nil)
+        let detail = AgentDetail(plan: [PlanItem(text: "open", status: .active)],
+                                 files: [FileChange(path: "App.swift", added: 1, removed: 0)],
+                                 errors: [DetailError(text: "timeout", count: 2)],
+                                 prompts: [start, next], startPrompt: start)
+        let visible = CardContent.relatedTabs(detail, blocks: [.done, .prompts, .log, .files, .remaining])
+        XCTAssertEqual(visible.map(\.tab), [.prompts, .files, .remaining])
+        XCTAssertEqual(visible.map(\.count), [2, 1, 1])
+        XCTAssertEqual(CardContent.relatedTabs(detail, blocks: [.done, .errors, .log]).map(\.tab), [.log])
+        XCTAssertTrue(CardContent.relatedTabs(AgentDetail(), blocks: CardBlock.allCases).isEmpty)
+        XCTAssertTrue(CardContent.relatedTabs(detail, blocks: [.done]).isEmpty)
+    }
+
     func prompts() {
         let first = UserPrompt(text: "начни", at: 1), next = UserPrompt(text: "дальше", at: 2), last = UserPrompt(text: "всё", at: 3)
         var detail = AgentDetail(prompts: [first, next, last], startPrompt: first)

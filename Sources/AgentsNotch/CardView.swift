@@ -39,7 +39,8 @@ struct CardView: View {
                     } else if loading {
                         CardNotice(icon: "clock", text: Loc.t("Reading the log…", "Читаем журнал…"))
                     } else if let detail, let visibleTab {
-                        CardTabBody(detail: detail, tab: visibleTab, blocks: blocks, cwd: agent.cwd, isSubagent: agent.parentId != nil)
+                        CardTabBody(detail: detail, tab: visibleTab, blocks: blocks, cwd: agent.cwd,
+                                    isSubagent: agent.parentId != nil, showTab: selectTab)
                     } else {
                         CardNotice(icon: "doc.badge.clock", text: Loc.t("The log is not available yet", "Журнал пока недоступен"))
                     }
@@ -57,15 +58,17 @@ struct CardView: View {
         .foregroundStyle(Ink.text)
     }
 
+    private func selectTab(_ item: CardTab) {
+        guard item != visibleTab, tabs.contains(item) else { return }
+        tab = item
+        SoundPlayer.shared.play(.cardTabChanged, settings: settings)
+    }
+
     private var navigation: some View {
         HStack(spacing: 0) {
             ForEach(tabs, id: \.self) { item in
                 let selected = visibleTab == item
-                Button {
-                    guard !selected else { return }
-                    tab = item
-                    SoundPlayer.shared.play(.cardTabChanged, settings: settings)
-                } label: {
+                Button { selectTab(item) } label: {
                     Text(SettingsText.name(item.rawValue))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(selected || hovered == item ? Ink.strong : Ink.secondary)
@@ -104,7 +107,9 @@ struct CardView: View {
                 .help(Loc.t("Open the session", "Открыть сессию"))
             }
             let location = [agent.project, agent.branch ?? detail?.meta.branch, agent.worktree ?? detail?.meta.worktree]
-                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  ")
+                .compactMap { $0 }.reduce(into: [String]()) { parts, name in
+                    if !name.isEmpty && !parts.contains(name) { parts.append(name) }
+                }.joined(separator: "  ·  ")
             if !location.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "folder").accessibilityHidden(true)

@@ -254,6 +254,7 @@ run("finishWatcher") { finish.watcher() }
 let card = CardChecks()
 run("cardGrouping") { card.grouping() }
 run("cardVisibility") { card.visibility() }
+run("cardRelatedTabs") { card.relatedTabs() }
 run("cardPrompts") { card.prompts() }
 run("cardFormatting") { card.formatting() }
 // NOTCH-ui-usage

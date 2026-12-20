@@ -7,6 +7,7 @@ struct CardTabBody: View {
     let blocks: [CardBlock]
     let cwd: String?
     var isSubagent = false
+    let showTab: (CardTab) -> Void
     @Environment(\.theme) private var theme
 
     private var hasCommands: Bool { blocks.contains(.commands) && !detail.commands.isEmpty }
@@ -85,7 +86,37 @@ struct CardTabBody: View {
         if items.isEmpty && (tab == .remaining || (!hasCommands && message?.isEmpty != false)) {
             let empty = tab == .done ? Loc.t("No finished tasks yet", "Пока нет завершённых задач")
                 : Loc.t("No open tasks", "Открытых задач нет")
-            CardNotice(icon: "checklist", text: empty)
+            let links = tab == .done ? CardContent.relatedTabs(detail, blocks: blocks) : []
+            if links.isEmpty {
+                CardNotice(icon: "checklist", text: empty)
+            } else {
+                VStack(alignment: .leading, spacing: 9) {
+                    Label(empty, systemImage: "checklist")
+                        .foregroundStyle(Ink.secondary).padding(.vertical, 4)
+                    ForEach(links, id: \.tab) { link in
+                        Button { showTab(link.tab) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: icon(link.tab)).frame(width: 17).foregroundStyle(Ink.accent)
+                                Text(SettingsText.name(link.tab.rawValue)).fontWeight(.medium)
+                                Spacer()
+                                Text(String(link.count)).monospacedDigit().foregroundStyle(Ink.secondary)
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.dim)
+                            }
+                            .padding(11).background(shape.fill(Ink.inset)).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func icon(_ tab: CardTab) -> String {
+        switch tab {
+        case .done, .remaining: "checklist"
+        case .files: "folder"
+        case .log: "terminal"
+        case .prompts: "text.bubble"
         }
     }
 
