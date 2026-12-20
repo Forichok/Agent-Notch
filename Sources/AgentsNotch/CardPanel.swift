@@ -13,6 +13,7 @@ final class CardPanel {
     private var updates: AnyCancellable?
     private var mouseTimer: Timer?
     private var leftAt: Date?
+    private var openingPointer: NSPoint?
     private let onLeave: () -> Void
     private weak var store: Store?
     /// The list's card follows the store's selection; the desktop widget brings its own.
@@ -101,6 +102,9 @@ final class CardPanel {
 
     private func watchMouse() {
         mouseTimer?.invalidate()
+        // Return and VoiceOver can open a card while the pointer is outside both panels.
+        // Begin tracking departure once the pointer moves or visits either panel.
+        openingPointer = NSEvent.mouseLocation
         leftAt = nil
         mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkMouse() }
@@ -112,8 +116,13 @@ final class CardPanel {
         let point = NSEvent.mouseLocation
         // Include the narrow crossing gap; a short grace also permits diagonal crossings.
         if list.frame.insetBy(dx: -3, dy: 0).contains(point) || panel.frame.insetBy(dx: -3, dy: 0).contains(point) {
+            openingPointer = nil
             leftAt = nil
-        } else if let leftAt {
+            return
+        }
+        if let origin = openingPointer, hypot(point.x - origin.x, point.y - origin.y) < 3 { return }
+        openingPointer = nil
+        if let leftAt {
             if Date().timeIntervalSince(leftAt) >= 0.25 { onLeave() }
         } else { leftAt = Date() }
     }

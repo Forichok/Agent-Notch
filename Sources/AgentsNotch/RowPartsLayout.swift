@@ -4,8 +4,6 @@ struct RowActivityLine: LayoutValueKey { static let defaultValue = false }
 
 /// Wrap small metadata fields instead of squeezing titles and branch names out of a narrow list.
 struct RowPartsLayout: Layout {
-    var packActivity = false
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 320
         return CGSize(width: width, height: positions(subviews, width: width).height)
@@ -34,7 +32,7 @@ struct RowPartsLayout: Layout {
             }
             lineStart = frames.count
         }
-        // In the list, let short trailing metrics share the activity line. Keep the
+        // Let short trailing metrics share the activity line. Keep the
         // saved order and fall back to wrapping if the activity would become unreadable.
         var trailingStart: CGFloat?
         let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -43,7 +41,7 @@ struct RowPartsLayout: Layout {
             let ideal = ideals[index]
             if ideal == .zero { frames.append(.zero); continue }
             var room = line ? width : min(width, ideal.width)
-            if packActivity && line {
+            if line {
                 let metrics = ideals.dropFirst(index + 1).filter { $0 != .zero }
                 let reserve = metrics.reduce(CGFloat(0)) { $0 + $1.width + gap }
                 if reserve > 0 && width - reserve >= 128 {

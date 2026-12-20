@@ -19,7 +19,7 @@ struct RowParts: View {
     @EnvironmentObject private var usage: UsageModel
 
     var body: some View {
-        RowPartsLayout(packActivity: panel) {
+        RowPartsLayout() {
             ForEach(settings.visibleRowParts.filter { !excluding.contains($0) }, id: \.self) { part in
                 content(part).layoutValue(key: RowActivityLine.self, value: part == .activity)
             }
@@ -53,7 +53,7 @@ struct RowParts: View {
             if agent.effort != nil { EffortBars(effort: agent.effort) }
         case .branch:
             if let branch = agent.branch, !branch.isEmpty,
-               !panel || !settings.rowPartShown(.title) || (settings.rows.titleSource != .branch && branch != agent.title) {
+               !settings.rowPartShown(.title) || (settings.rows.titleSource != .branch && branch != agent.title) {
                 metadata(RowPartsText.branch(branch), width: 115).help(branch)
             }
         case .worktree:
@@ -62,7 +62,7 @@ struct RowParts: View {
             if (agent.state == .working || agent.interrupted), let activity = agent.activity, !activity.isEmpty {
                 Text(activity).font(.system(size: panel ? 11 : 10.5, design: agent.helperCount > 0 ? theme.design : .monospaced))
                     .foregroundStyle(agent.interrupted ? Ink.error : dim)
-                    .padding(.leading, panel && settings.visibleRowParts.first == .statusMark ? 22 : 0)
+                    .padding(.leading, settings.visibleRowParts.first == .statusMark ? (panel ? 22 : 18) : 0)
                     .help(activity)
                     .lineLimit(1).truncationMode(.tail)
             }

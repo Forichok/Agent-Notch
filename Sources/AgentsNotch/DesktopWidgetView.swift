@@ -264,6 +264,11 @@ private struct WidgetRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { RowClick.isDouble ? open(agent) : select(agent) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Loc.t("Show the agent card", "Показать карточку агента"))
+        .accessibilityAction { select(agent) }
+        .accessibilityAction(named: Loc.t("Open session", "Открыть сессию")) { open(agent) }
     }
 }
 
