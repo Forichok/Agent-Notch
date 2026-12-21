@@ -171,6 +171,32 @@ private func checkPanel() async throws {
     try await waitFor("Recap tab did not open") { state.page == .recap }
     try await click(x: 385, y: 27)
     try await waitFor("Replay tab did not open") { state.page == .day }
+    // A key-down delivered to our own windows can bypass the system-wide Carbon handler.
+    var toggles = 0
+    var unexpected = 0
+    let keys = HotKeys(settings: settings, allow: { unexpected += 1 }, deny: { unexpected += 1 },
+                       list: {}, vault: {}, commands: { toggles += 1 })
+    defer { withExtendedLifetime(keys) {} }
+    func pressK(_ flags: NSEvent.ModifierFlags = [.control, .option], repeated: Bool = false) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                     context: nil, characters: "k", charactersIgnoringModifiers: "k",
+                                     isARepeat: repeated, keyCode: 40)!
+        NSApp.sendEvent(event)
+    }
+    pressK()
+    try await waitFor("Commands shortcut missed a local key-down") { toggles == 1 }
+    pressK(repeated: true)
+    pressK([.control, .option, .shift])
+    settings.isRecordingShortcut = true
+    pressK()
+    settings.isRecordingShortcut = false
+    var keysChanged = settings.shortcuts
+    keysChanged.commands = NotchCore.KeyboardShortcut(keyCode: 40, modifiers: [.control, .option, .shift])
+    settings.shortcuts = keysChanged
+    pressK()
+    pressK([.control, .option, .shift])
+    try await waitFor("Local search ignored recording, repeat or remapping") { toggles == 2 && unexpected == 0 }
 }
 
 /// Use /bin/pwd as a stand-in. No Terminal, real CLI, user session or remote service is touched.
