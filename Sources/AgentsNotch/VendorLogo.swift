@@ -4,17 +4,45 @@ import NotchCore
 // Original glyph paths from the installed apps: Claude's 32 pt spark in
 // ion-dist/assets/v1/shared-1-BPVqFfwb.js and OpenAI's
 // openai_logo_regular_bounding_box-7d7de901cdaa.svg in ChatGPT.app's app.asar.
+// GLM's Z is traced from ZCode's own icon.png: three filled contours on a 1024 pt canvas.
 // Keep the filled contours intact for every state and model weight.
 struct VendorLogo: Shape {
     let vendor: Vendor
 
     func path(in rect: CGRect) -> Path {
-        let source = vendor == .claude ? Self.claude : Self.openAI
+        let source = switch vendor {
+        case .claude: Self.claude
+        case .codex: Self.openAI
+        case .glm: Self.zai
+        }
         let bounds = source.boundingRect
         let scale = min(rect.width / bounds.width, rect.height / bounds.height)
         return source.applying(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
             tx: rect.midX - bounds.midX * scale, ty: rect.midY - bounds.midY * scale))
     }
+
+    private static let zai: Path = {
+        var path = Path()
+        // The top bar, cut where the diagonal leaves it.
+        path.move(to: CGPoint(x: 268, y: 296))
+        path.addLine(to: CGPoint(x: 524, y: 296))
+        path.addLine(to: CGPoint(x: 486, y: 358))
+        path.addLine(to: CGPoint(x: 268, y: 358))
+        path.closeSubpath()
+        // The diagonal, as wide at the top as at the bottom.
+        path.move(to: CGPoint(x: 564, y: 296))
+        path.addLine(to: CGPoint(x: 768, y: 296))
+        path.addLine(to: CGPoint(x: 460, y: 730))
+        path.addLine(to: CGPoint(x: 258, y: 730))
+        path.closeSubpath()
+        // The foot.
+        path.move(to: CGPoint(x: 560, y: 666))
+        path.addLine(to: CGPoint(x: 768, y: 666))
+        path.addLine(to: CGPoint(x: 768, y: 730))
+        path.addLine(to: CGPoint(x: 500, y: 730))
+        path.closeSubpath()
+        return path
+    }()
 
     private static let claude: Path = {
         var path = Path()

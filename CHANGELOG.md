@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+### Added
+
+- Hover anywhere on the notch to see which agent needs you. Click the camera area or the icons beside it to open or close the full list, even with hover previews off.
+- Ten new illustrated themes bring the total to 23. In **Settings → Appearance**, pick separate themes for the app, notch and desktop widget. The notch theme covers the hover preview and completion notices. Pick **Classic black** for the original look.
+- Press **⌃⌥K** to find a session, pin it or start an agent in Terminal. Try `waiting for me` or `done today`. **Catch up** shows what changed while you were away. **Alerts** flags repeated failures, long pauses, overlapping edits and high context use.
+- Each building in the harbor stands for a project. Click it to filter the list. In **My day**, click the chart to replay that moment or export a GIF without project names, messages or commands. History stays in memory until midnight or quit.
+- GLM agents from ZCode appear alongside Claude Code and Codex. Double-click a GLM session to open its folder in ZCode. Agent Notch reads the local session database in read-only mode (#47).
+- To answer GLM permission requests from the notch, click **Connect** next to ZCode in **Settings → Connection**, then start a new session. ZCode also asks in its own window. The first answer counts. Agent Notch backs up an existing `config.json` before enabling hooks. Removing them restores the previous switch setting (#47).
+- `notch-hook doctor` checks whether it can read the ZCode session database. Set `ZCODE_STORAGE_DIR` to use a custom location for both the store and the hooks file.
+
+GLM support does not yet include agent cards, skills, plan limits, questions, plans, “Always allow” or the agents' house.
+
+### Changed
+
+- The agent card opens with an overview of the task, plan, helpers and results. When Done is empty, it links to tabs with content.
+- Filter the list by status or search within it. Pending requests stay at the top even when they don't match. Press **⌘F** in Settings to jump to a control.
+
+### Fixed
+
+- Large tool results could push follow-up messages out of the Prompts tab.
+- Standard Mac editing shortcuts now work in Agent Notch text fields. **⌃⌥K** also works when an Agent Notch window has focus.
+- If the prompt picker covers a permission request, the first Allow or Deny shortcut reveals the request. You can answer once it has been visible for half a second.
+
 ## [0.7.0] - 2026-10-24
 
 ### Added
@@ -119,6 +144,7 @@ First public release.
 - Finish toast, settings with presets, launch at login.
 - Homebrew cask, DMG and zip downloads.
 
+[0.8.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.5.0

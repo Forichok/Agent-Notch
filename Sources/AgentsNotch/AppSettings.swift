@@ -22,6 +22,20 @@ final class AppSettings: ObservableObject {
             if oldValue == .terminal && theme != .terminal { themeMarks = true }
         }
     }
+    @Published var islandPreview: Bool { didSet { save(islandPreview, "islandPreview") } }
+    @Published var islandStyle: IslandStyle { didSet { save(islandStyle, "islandStyle") } }
+    var islandTheme: Theme? { islandStyle.resolved(following: theme).map(Theme.of) }
+    /// Resolve automatic icons on the surface that will actually draw them.
+    func islandIcon(_ vendor: Vendor) -> VendorIcon {
+        let choice = vendorIcons[vendor]
+        guard choice == .auto else { return choice }
+        if let id = islandTheme?.id, id.hasMark, themeMarks || theme == .terminal { return .theme(id) }
+        return .builtIn(appearance.markStyle)
+    }
+
+    @Published var deskFavorites: [String] { didSet { save(deskFavorites, "deskFavorites") } }
+    @Published var workAlerts: Bool { didSet { save(workAlerts, "workAlerts") } }
+    @Published var showPanorama: Bool { didSet { save(showPanorama, "showPanorama") } }
     /// The fourth mark style, «Как в теме»: kept apart from «markStyle», which «Терминал» falls back to.
     @Published var themeMarks: Bool { didSet { save(themeMarks, "themeMarks") } }
     var usesThemeMarks: Bool { themeMarks && theme != .terminal }
@@ -76,6 +90,11 @@ final class AppSettings: ObservableObject {
         vendorIcons = load("vendorIcons", VendorIconPrefs())
         appearance = load("appearance", AppearancePrefs())
         theme = load("theme", ThemeID.terminal)
+        islandPreview = load("islandPreview", true)
+        islandStyle = load("islandStyle", IslandStyle.followApp)
+        deskFavorites = load("deskFavorites", [])
+        workAlerts = load("workAlerts", true)
+        showPanorama = load("showPanorama", true)
         themeMarks = load("themeMarks", false)
         wing = load("wing", WingPrefs())
         rows = load("rows", RowPrefs())
@@ -120,6 +139,11 @@ final class AppSettings: ObservableObject {
         vendorIcons = VendorIconPrefs()
         appearance = AppearancePrefs()
         theme = .terminal
+        islandPreview = true
+        islandStyle = .followApp
+        deskFavorites = []
+        workAlerts = true
+        showPanorama = true
         themeMarks = false
         wing = WingPrefs()
         rows = RowPrefs()

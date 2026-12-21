@@ -17,6 +17,18 @@ struct WidgetPlanChecks {
         }
     }
 
+    func focusKeepsEverySession() {
+        let warnings = (1...4).map { a("warning\($0)", .waiting, "other") }
+        for state in [AgentState.working, .done] {
+            let mine = (1...10).map { a("my\($0)", state, "selected") }
+            let projects = Tree.build(warnings + mine, includeFinished: true)
+            guard let focus = projects.first(where: { $0.name == "selected" }) else { return XCTFail("No focus") }
+            let lines = WidgetPlan.focusedLines(projects, selection: focus, tree: .auto, order: .name)
+            XCTAssertEqual(Set(ids(lines)), Set(mine.map(\.id) + warnings.map { "!" + $0.id }))
+            XCTAssertEqual(ids(lines).prefix(4).filter { $0.hasPrefix("!") }.count, 4)
+        }
+    }
+
     func projectsAreAlphabetical() {
         let p = Tree.build([a("z1", .working, "zeta"), a("a1", .waiting, "alpha"), a("m1", .working, "mid")])
         XCTAssertEqual(ids(WidgetPlan.lines(p, tree: .auto, capacity: 20)), ["#alpha", "!a1", "#mid", "m1", "#zeta", "z1"])
@@ -55,6 +67,10 @@ struct WidgetPlanChecks {
     }
 
     func russianPlurals() {
+        XCTAssertEqual([1, 2, 11, 21].map(WidgetText.waiting),
+                       ["1 ждёт ответа", "2 ждут ответа", "11 ждут ответа", "21 ждёт ответа"])
+        XCTAssertEqual([1, 2, 5, 11, 14, 21].map(WidgetText.active),
+                       ["активный агент", "активных агента", "активных агентов", "активных агентов", "активных агентов", "активный агент"])
         XCTAssertEqual([1, 2, 5, 11, 21, 22, 25].map(WidgetText.working),
                        ["агент работает", "агента работают", "агентов работают", "агентов работают", "агент работает", "агента работают", "агентов работают"])
     }

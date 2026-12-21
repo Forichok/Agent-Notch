@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Combine
 import Foundation
@@ -9,12 +10,14 @@ final class HotKeys {
     private var refs: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
     private var changes: AnyCancellable?
+    private var localCommand: Any?
     private static var actions: [UInt32: @MainActor () -> Void] = [:]
 
     init(settings supplied: AppSettings? = nil, allow: @escaping @MainActor () -> Void,
-         deny: @escaping @MainActor () -> Void, list: @escaping @MainActor () -> Void, vault: @escaping @MainActor () -> Void) {
+         deny: @escaping @MainActor () -> Void, list: @escaping @MainActor () -> Void, vault: @escaping @MainActor () -> Void,
+         commands: @escaping @MainActor () -> Void) {
         let settings = supplied ?? .shared
-        Self.actions = [1: allow, 2: deny, 3: list, 4: vault]
+        Self.actions = [1: allow, 2: deny, 3: list, 4: vault, 5: commands]
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var id = EventHotKeyID()
@@ -25,6 +28,20 @@ final class HotKeys {
             DispatchQueue.main.async { MainActor.assumeIsolated { HotKeys.actions[n]?() } }
             return noErr
         }, 1, &spec, nil, &handler)
+        // Some keyboards deliver the chord directly to the key window. Only search gets a local path.
+        localCommand = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak settings] event in
+            guard let settings, !settings.isRecordingShortcut, event.window?.sheetParent == nil,
+                  event.window?.attachedSheet == nil, !event.isARepeat,
+                  settings.shortcuts.commands.keyCode == UInt32(event.keyCode) else { return event }
+            var modifiers: ShortcutModifiers = []
+            if event.modifierFlags.contains(.control) { modifiers.insert(.control) }
+            if event.modifierFlags.contains(.option) { modifiers.insert(.option) }
+            if event.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
+            if event.modifierFlags.contains(.command) { modifiers.insert(.command) }
+            guard settings.shortcuts.commands.modifiers == modifiers else { return event }
+            commands()
+            return nil
+        }
         changes = settings.$shortcuts.combineLatest(settings.$isRecordingShortcut)
             .sink { [weak self, weak settings] prefs, recording in
                 guard let self, let settings else { return }
@@ -55,6 +72,7 @@ final class HotKeys {
     }
 
     deinit {
+        if let localCommand { NSEvent.removeMonitor(localCommand) }
         refs.forEach { UnregisterEventHotKey($0) }
         if let handler { RemoveEventHandler(handler) }
     }

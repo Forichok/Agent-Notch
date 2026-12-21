@@ -8,13 +8,20 @@ struct PixelSprite: View, Equatable {
     let isLight: Bool
     let size: CGFloat
     let hop: Bool
-    private var claude: Bool { vendor == .claude }
 
     var body: some View {
-        let heart = claude ? [".oo.oo.", "ohffffo", "offfffo", "offfffo", ".offfo.", "..ofo..", "...o..."]
-                           : ["..ooo..", ".ohffo.", "ohffffo", "offfffo", ".offfo.", "..ofo..", "...o..."]
+        // A heart for Claude, a gem for Codex, a Z for GLM. `o` outlines, `f` fills, `h` is the highlight.
+        let pixels: [String] = switch vendor {
+        case .claude: [".oo.oo.", "ohffffo", "offfffo", "offfffo", ".offfo.", "..ofo..", "...o..."]
+        case .codex: ["..ooo..", ".ohffo.", "ohffffo", "offfffo", ".offfo.", "..ofo..", "...o..."]
+        case .glm: [".ooooo.", "ohffffo", "...ofo.", "..ofo..", ".ofo...", "offffho", ".ooooo."]
+        }
         let fill: Color = switch state {
-        case .working: claude ? Color(red: 1, green: 0.3, blue: 0.4) : Color(red: 0.3, green: 0.85, blue: 1)
+        case .working: switch vendor {
+            case .claude: Color(red: 1, green: 0.3, blue: 0.4)
+            case .codex: Color(red: 0.3, green: 0.85, blue: 1)
+            case .glm: Color(red: 0.55, green: 0.9, blue: 0.45)
+            }
         case .waiting: Color(red: 1, green: 0.82, blue: 0.1)
         case .error: Color(red: 0.6, green: 0.6, blue: 0.6)
         case .done: Color(red: 0.3, green: 0.32, blue: 0.5)
@@ -22,7 +29,7 @@ struct PixelSprite: View, Equatable {
         // Working sprites hop one pixel; an error cracks the sprite with a dark line.
         return Canvas { ctx, sz in
             let cell = sz.width / 7
-            for (y, row) in heart.enumerated() {
+            for (y, row) in pixels.enumerated() {
                 for (x, ch) in row.enumerated() {
                     let color: Color? = switch ch {
                     case "o": Color(red: 0.05, green: 0.04, blue: 0.15)
@@ -37,7 +44,7 @@ struct PixelSprite: View, Equatable {
             }
             if isLight {
                 // Light models: only the outline, lit in the state colour.
-                for (y, row) in heart.enumerated() {
+                for (y, row) in pixels.enumerated() {
                     for (x, ch) in row.enumerated() where ch == "o" {
                         ctx.fill(Path(CGRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell - (hop ? cell : 0), width: cell, height: cell)), with: .color(fill))
                     }

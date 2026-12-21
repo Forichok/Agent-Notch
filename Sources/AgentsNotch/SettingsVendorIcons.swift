@@ -26,7 +26,7 @@ struct SettingsVendorIconRow: View {
     private var choice: Binding<VendorIcon> {
         Binding(get: { settings.vendorIcons[vendor] }, set: { settings.vendorIcons[vendor] = $0 })
     }
-    private var vendorName: String { vendor == .claude ? SettingsText.claude : SettingsText.codex }
+    private var vendorName: String { vendor.title }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -61,7 +61,7 @@ struct VendorIconStateStrip: View {
         .background(Color.black, in: Capsule())
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((vendor == .claude ? SettingsText.claude : SettingsText.codex) + ", " + SettingsText.vendorIconPreview)
+        .accessibilityLabel(vendor.title + ", " + SettingsText.vendorIconPreview)
     }
 }
 
@@ -110,7 +110,7 @@ struct VendorIconPopUp: NSViewRepresentable {
                    settings.appearance.markStyle.rawValue, "\(choice)"].joined(separator: "|")
         guard key != coordinator.key else { return }
         coordinator.key = key
-        button.setAccessibilityLabel((vendor == .claude ? SettingsText.claude : SettingsText.codex) + ", " + SettingsText.vendorIcon)
+        button.setAccessibilityLabel(vendor.title + ", " + SettingsText.vendorIcon)
         let menu = NSMenu()
         coordinator.icons = []
         func add(_ icon: VendorIcon) {
@@ -163,7 +163,7 @@ struct VendorSymbolSheet: View {
     let close: () -> Void
     @State private var query = ""
 
-    private var vendorName: String { vendor == .claude ? SettingsText.claude : SettingsText.codex }
+    private var vendorName: String { vendor.title }
     private var selected: String? {
         if case .symbol(let name) = choice { return name }
         return nil

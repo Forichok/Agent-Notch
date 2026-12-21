@@ -11,24 +11,48 @@ final class NotchController {
     private let wingPanel = NotchController.makePanel()
     private let listPanel = NotchController.makePanel()
     private let listActivity = SurfaceActivity()
-    private let toast = FinishToast()
+    private let island = IslandPanel()
+    private lazy var hover = NotchHover { [weak self] inside in
+        self?.island.hover(inside) { [weak self] in self?.updatePreview() }
+    }
+    private var wingSignal = WingSignal()
     private lazy var cardPanel = CardPanel(store: store, list: listPanel) { [weak self] in self?.hideList() }
     private let wingHost: ClickHost
     private var statusItem: NSStatusItem?
+    private var searching = false
     private var listHeight: CGFloat = 200
     private var outsideMonitor: Any?
     private var settingsShortcut: SettingsListShortcut?
     private var bag: Set<AnyCancellable> = []
     /// Opens the prompt picker; set by the app delegate.
     var onPrompts: () -> Void = {}
+    var onDesk: (DeskPage) -> Void = { _ in }
 
     init(store: Store) {
         self.store = store
         wingHost = ClickHost(rootView: AnyView(EmptyView()))
         wingHost.onClick = { [weak self] in self?.toggleList() }
         wingHost.onRightClick = { [weak self] event in self?.showMenu(event) }
+        wingHost.onHover = { [weak self] inside in self?.hover.wingChanged(inside) }
+        listPanel.hasShadow = true
+        let actions = PanelActions(focusSearch: { [weak self] active in
+            guard let self else { return }
+            self.searching = active
+            self.listPanel.wantsKey = active || self.store.hooks.pending.contains(where: \.needsTyping)
+            if active { self.listPanel.makeKey() }
+            else if !self.listPanel.wantsKey { self.listPanel.resignKey() }
+        }, openSettings: { [weak self] section in
+            self?.hideList()
+            if let section { SettingsWindow.shared.open(section) }
+            else { SettingsWindow.shared.show() }
+        }, openPrompts: { [weak self] in
+            self?.hideList()
+            self?.onPrompts()
+        }, openDesk: { [weak self] page in
+            self?.openDesk(page)
+        })
         let list = NSHostingView(rootView: ActiveSurface(activity: listActivity) {
-            PanelView(store: store) { [weak self] h in self?.resizeList(h) }
+            PanelView(store: store, actions: actions) { [weak self] h in self?.resizeList(h) }
                 .environmentObject(store.settings).environmentObject(store.usage)
         })
         list.sizingOptions = [] // resizeList sizes the panel; see DesktopWidget.makePanel
@@ -43,9 +67,22 @@ final class NotchController {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.render() }
             .store(in: &bag)
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.render() }
-        }
+        store.$hooks.map(\.pending).removeDuplicates()
+            .sink { [weak self] pending in
+                guard let self, let color = self.wingSignal.update(pending) else { return }
+                self.wingHost.pulse(color)
+            }
+            .store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in
+                self?.dismissIsland()
+                self?.hover.track(.disabled)
+                self?.render()
+            }
+            .store(in: &bag)
+        NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
+            .sink { [weak self] _ in self?.dismissIsland() }
+            .store(in: &bag)
         render()
     }
 
@@ -53,34 +90,36 @@ final class NotchController {
 
     /// The built-in screen with a camera housing, if any.
     var notchScreen: NSScreen? {
-        NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.safeAreaInsets.top > 0 }
+        NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.auxiliaryTopRightArea != nil && $0.safeAreaInsets.top > 0 }
     }
 
-    /// Global x of the notch's left edge and the menu bar height on that screen.
-    var notchAnchor: (x: CGFloat, top: CGFloat, height: CGFloat)? {
-        guard let s = notchScreen, let left = s.auxiliaryTopLeftArea else { return nil }
-        return (s.frame.minX + left.maxX, s.frame.maxY, s.safeAreaInsets.top)
+    var notchAnchor: NotchAnchor? {
+        guard let s = notchScreen, let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea else { return nil }
+        return NotchAnchor(screen: s.frame, leftArea: left, rightArea: right, height: s.safeAreaInsets.top)
     }
 
     private func render() {
-        let view = WingView(layout: store.layout).environmentObject(store.settings)
+        let projects = store.projects
+        store.activity.update(projects, settings: store.settings)
+        store.desk.sync(projects, settings: store.settings)
+        let layout = Wing.configuredLayout(projects, cramped: store.forceCramped || store.menuCramped, prefs: store.settings.wingDisplay)
+        let view = WingView(layout: layout).environmentObject(store.settings)
+        let preview = store.settings.islandPreview && !layout.groups.isEmpty
         if let a = notchAnchor {
+            if statusItem != nil { wingHost.removeFromSuperview() }
             statusItem.map { NSStatusBar.system.removeStatusItem($0) }
             statusItem = nil
-            // The housing's own bottom corners are rounded: reach far enough under it to fill that curve.
-            let under: CGFloat = 16
-            wingHost.rootView = AnyView(view
-                .padding(.trailing, under)
-                .frame(height: a.height)
-                .background(UnevenRoundedRectangle(bottomLeadingRadius: 9).fill(.black)))
-            let w = wingHost.fittingSize.width
-            wingPanel.contentView = wingHost
-            wingPanel.setFrame(NSRect(x: a.x - w + under + 6, y: a.top - a.height, width: w, height: a.height), display: true)
+            let frame = wingHost.fitWing(view, to: a)
+            if wingPanel.contentView !== wingHost { wingPanel.contentView = wingHost }
+            wingPanel.setFrame(frame, display: true)
             wingPanel.orderFrontRegardless()
+            hover.track(preview ? .notch(wing: wingPanel.frame, rightEdge: a.right) : .disabled)
         } else {
+            hover.track(preview ? .statusItem : .disabled)
             wingPanel.orderOut(nil)
+            if wingPanel.contentView === wingHost { wingPanel.contentView = nil }
             if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
-            wingHost.rootView = AnyView(view.frame(height: 22))
+            wingHost.fitStatusItem(view)
             let w = wingHost.fittingSize.width
             statusItem?.length = w
             if let button = statusItem?.button, wingHost.superview !== button {
@@ -89,12 +128,46 @@ final class NotchController {
             }
             wingHost.frame = NSRect(x: 0, y: 0, width: w, height: 22)
         }
-        listPanel.wantsKey = store.hooks.pending.contains(where: \.needsTyping)
+        listPanel.wantsKey = searching || store.hooks.pending.contains(where: \.needsTyping)
         if listPanel.isVisible { placeList() }
+        if island.isPreviewing { updatePreview() }
+        if !store.settings.finishToast && island.isReporting { dismissIsland() }
+    }
+
+    func dismissIsland() {
+        island.dismiss()
+    }
+
+    private var islandAnchor: IslandAnchor? {
+        guard !listPanel.isVisible, !JumpToast.isShowing,
+              !NSApp.windows.contains(where: { $0.isVisible && $0 is KeyPanel && $0.level > wingPanel.level }) else { return nil }
+        if let a = notchAnchor {
+            let left = wingPanel.frame.minX
+            return IslandAnchor(screen: a.screen, top: wingPanel.frame.minY,
+                                center: (left + a.right) / 2, bridge: a.right - left - 30)
+        }
+        guard let button = statusItem?.button, let window = button.window, let screen = window.screen else { return nil }
+        let item = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return IslandAnchor(screen: screen.frame, top: item.minY - 5, center: item.midX, bridge: 0)
+    }
+
+    private func updatePreview() {
+        guard hover.checkPointer() else { return }
+        guard store.settings.islandPreview, let anchor = islandAnchor,
+              let summary = IslandSummary(agents: PanelActivity.visible(store.deskProjects, hideChildren: store.settings.rows.subagentTree == .hidden),
+                                          useBranch: store.settings.rows.titleSource == .branch && store.settings.rowPartShown(.branch))
+        else { dismissIsland(); return }
+        island.preview(summary, at: anchor, settings: store.settings)
     }
 
     private func showToast(_ n: FinishNotice) {
-        toast.show(n, notch: notchAnchor) { [weak self] in self?.showList(); self?.store.select(n.agent) }
+        guard store.settings.finishToast else { return }
+        wingHost.pulse(.systemMint)
+        guard let anchor = islandAnchor else { return }
+        island.report(n, at: anchor, settings: store.settings) { [weak self] in
+            self?.showList()
+            self?.store.select(n.agent)
+        }
     }
 
     /// Where the wing's left edge would sit if it were drawn in full: MenuWatcher keeps the menu clear of it.
@@ -105,11 +178,24 @@ final class NotchController {
 
     // MARK: list panel
 
+    func openDesk(_ page: DeskPage) {
+        dismissIsland()
+        hideList()
+        onDesk(page)
+    }
+
+    func visit(_ destination: DeskDestination) {
+        showList()
+        store.destination = destination
+    }
+
     func toggleList() {
         listPanel.isVisible ? hideList() : showList()
     }
 
     func showList() {
+        dismissIsland()
+        store.listJump &+= 1
         if listPanel.isVisible { return }
         KeepAwakeModel.shared.refresh()
         placeList()
@@ -137,12 +223,12 @@ final class NotchController {
     }
 
     private func resizeList(_ contentHeight: CGFloat) {
-        listHeight = min(max(contentHeight, 40), 560)
+        listHeight = min(max(contentHeight, 40), 650)
         if listPanel.isVisible { placeList() }
     }
 
     private func placeList() {
-        let width: CGFloat = 380
+        let width = PanelView.width
         let anchor: NSRect = {
             if let a = notchAnchor { return NSRect(x: a.x, y: a.top - a.height, width: 0, height: a.height) }
             if let b = statusItem?.button, let w = b.window { return w.convertToScreen(b.convert(b.bounds, to: nil)) }
@@ -151,13 +237,16 @@ final class NotchController {
         let screen = NSScreen.screens.first { $0.frame.contains(anchor.origin) } ?? NSScreen.main
         var x = anchor.maxX - width + 40
         if let f = screen?.visibleFrame { x = min(max(x, f.minX + 8), f.maxX - width - 8) }
-        listPanel.setFrame(NSRect(x: x, y: anchor.minY - 6 - listHeight, width: width, height: listHeight), display: true)
+        let available = screen.map { anchor.minY - $0.visibleFrame.minY - 14 } ?? listHeight
+        let height = min(listHeight, max(40, available))
+        listPanel.setFrame(NSRect(x: x, y: anchor.minY - 6 - height, width: width, height: height), display: true)
         cardPanel.place(nextTo: listPanel)
     }
 
     // MARK: menu
 
     private func showMenu(_ event: NSEvent) {
+        dismissIsland()
         let menu = NSMenu()
         let actions = AppActions.shared
         func item(_ title: String, _ action: Selector, on: Bool? = nil, enabled: Bool = true, tag: Int = 0) {
@@ -175,6 +264,12 @@ final class NotchController {
         prompts.target = run
         prompts.representedObject = run
         menu.addItem(prompts)
+        let commands = NSMenuItem(title: SettingsText.name("commands.key") + "  " + store.settings.shortcuts.commands.display,
+                                  action: #selector(MenuAction.run), keyEquivalent: "")
+        let go = MenuAction { [weak self] in self?.openDesk(.search) }
+        commands.target = go
+        commands.representedObject = go
+        menu.addItem(commands)
         let updateItem = menu.addItem(withTitle: UpdateText.check, action: #selector(AppUpdates.checkForUpdates(_:)), keyEquivalent: "")
         updateItem.target = AppUpdates.shared
         let inst = HookInstaller()
@@ -184,6 +279,12 @@ final class NotchController {
         item(inst.isInstalled(.codex) ? Loc.t("Codex hooks installed — remove", "Хуки Codex установлены — удалить")
              : Loc.t("Install Codex hooks", "Установить хуки Codex"),
              #selector(AppActions.toggleHooks(_:)), tag: 1)
+        // ZCode is not on every Mac: the item appears once it is.
+        if inst.zcodeInstalled() {
+            item(inst.isInstalled(.glm) ? Loc.t("ZCode hooks installed — remove", "Хуки ZCode установлены — удалить")
+                 : Loc.t("Install ZCode hooks", "Установить хуки ZCode"),
+                 #selector(AppActions.toggleHooks(_:)), tag: 2)
+        }
         item(Loc.t("Answer requests from the notch", "Решать запросы из чёлки"), #selector(AppActions.toggleAnswer), on: AppSettings.shared.answerFromNotch)
         item(Loc.t("Event sounds", "Звуки событий"), #selector(AppActions.toggleSounds), on: AppSettings.shared.sounds)
         item(ToastText.menu, #selector(AppActions.toggleFinishToast), on: AppSettings.shared.finishToast)
@@ -218,10 +319,57 @@ final class NotchController {
 
 /// A hosting view that takes every click itself instead of passing it to SwiftUI.
 final class ClickHost: NSHostingView<AnyView> {
+    private var camera: NotchAnchor?
+
+    /// One mouse target from the first mark to the far side of the camera.
+    func fitWing(_ wing: some View, to notch: NotchAnchor) -> NSRect {
+        camera = notch
+        // The wing already has a trailing margin. Let six points of it tuck under the camera.
+        let padding = max(0, notch.panelRight - notch.x.rounded(.down) - 6)
+        rootView = AnyView(wing
+            .padding(.trailing, padding)
+            .frame(height: notch.height)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9)
+                .fill(.black).padding(.trailing, notch.rightInset)))
+        let width = fittingSize.width
+        return NSRect(x: notch.panelRight - width, y: notch.top - notch.height, width: width, height: notch.height)
+    }
+
+    func fitStatusItem(_ wing: some View) {
+        camera = nil
+        rootView = AnyView(wing.frame(height: 22))
+    }
+
+    var visibleWingWidth: CGFloat {
+        guard let camera else { return bounds.width }
+        return max(0, bounds.width - (camera.panelRight - camera.x))
+    }
+
+    var onHover: (Bool) -> Void = { _ in }
+    private lazy var hoverArea = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                                owner: self, userInfo: nil)
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(hoverArea) { addTrackingArea(hoverArea) }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea === hoverArea { onHover(true) } else { super.mouseEntered(with: event) }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea === hoverArea { onHover(false) } else { super.mouseExited(with: event) }
+    }
+
     var onClick: () -> Void = {}
     var onRightClick: (NSEvent) -> Void = { _ in }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let camera else { return frame.contains(point) ? self : nil }
+        let edge = frame.maxX - camera.rightInset
+        return point.x >= frame.minX && point.x < edge && point.y >= frame.minY && point.y <= frame.maxY ? self : nil
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         event.modifierFlags.contains(.control) ? onRightClick(event) : onClick()
@@ -246,7 +394,8 @@ final class AppActions: NSObject {
     }
 
     @objc func toggleHooks(_ sender: NSMenuItem) {
-        let vendor: Vendor = sender.tag == 0 ? .claude : .codex
+        // The menu tags are the vendors' order; anything else is Claude's item.
+        let vendor = Vendor.allCases.indices.contains(sender.tag) ? Vendor.allCases[sender.tag] : .claude
         let inst = HookInstaller()
         do {
             if inst.isInstalled(vendor) {
@@ -259,6 +408,10 @@ final class AppActions: NSObject {
                 if vendor == .codex {
                     let path = CardFormat.path(inst.file(vendor).path, cwd: nil, home: inst.home.path)
                     Self.say(Loc.t("Codex hooks written to \(path)", "Хуки Codex записаны в \(path)"), Self.codexTrustNote)
+                }
+                if vendor == .glm {
+                    let path = CardFormat.path(inst.file(vendor).path, cwd: nil, home: inst.home.path)
+                    Self.say(Loc.t("ZCode hooks written to \(path)", "Хуки ZCode записаны в \(path)"), Self.zcodeHooksNote)
                 }
             }
         } catch {
@@ -280,6 +433,11 @@ final class AppActions: NSObject {
             SoundPlayer.shared.play(.operationFailed)
             Self.say(Loc.t("Could not turn on open at login", "Не получилось включить автозапуск"), error.localizedDescription)
         }
+    }
+
+    static var zcodeHooksNote: String {
+        Loc.t("ZCode runs the hooks in this file only while \"hooks.enabled\" is on. Agent Notch turned it on, so your own hooks there run from now on too. ZCode keeps asking in its own window at the same time; answer wherever you are.",
+              "ZCode запускает хуки из этого файла, только пока включён \"hooks.enabled\". Agent Notch его включил, поэтому и ваши собственные хуки там теперь тоже работают. ZCode продолжает спрашивать и в своём окне одновременно — отвечайте, где удобнее.")
     }
 
     static var codexTrustNote: String {

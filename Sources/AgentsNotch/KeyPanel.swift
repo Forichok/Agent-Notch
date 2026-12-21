@@ -8,6 +8,25 @@ final class KeyPanel: NSPanel {
     var wantsKey = false
     override var canBecomeKey: Bool { wantsKey }
     override var canBecomeMain: Bool { false }
+
+    /// Accessory apps have no Edit menu. Forward its shortcuts to this panel's text editor only.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard wantsKey, let editor = firstResponder as? NSTextView, editor.isEditable else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if flags == [.command, .shift], event.keyCode == 6 { editor.undoManager?.redo(); return true }
+        guard flags == .command else { return super.performKeyEquivalent(with: event) }
+        switch event.keyCode {
+        case 0: editor.selectAll(nil)
+        case 6: editor.undoManager?.undo()
+        case 7: editor.cut(nil)
+        case 8: editor.copy(nil)
+        case 9: editor.pasteAsPlainText(nil)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
 }
 
 extension PendingAsk {

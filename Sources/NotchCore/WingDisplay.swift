@@ -20,10 +20,10 @@ extension Wing {
                                         maxWidth: Double = 130) -> WingLayout {
         var live = projects.filter { !$0.live.isEmpty }
         if prefs.groupByVendor {
-            live = [Vendor.claude, .codex].flatMap { vendor in
+            live = Vendor.allCases.flatMap { vendor in
                 let agents = live.flatMap(\.all).filter { $0.vendor == vendor }.map { a in
                     var next = a
-                    next.project = vendor == .claude ? "Claude" : "Codex"
+                    next.project = vendor.title
                     return next
                 }
                 return Tree.build(agents)
@@ -61,11 +61,11 @@ extension Wing {
                 width = sessions.reduce(0) { total, marks in
                     total + size + Double(max(0, marks.count - 1)) * (prefs.childSize + prefs.childGap)
                 } + Double(max(0, sessions.count - 1)) * prefs.sessionGap
-            case let .counters(letter, claude, codex, exceptions):
+            case let .counters(letter, counts, exceptions):
                 label = letter
-                let counts = [claude, codex].filter { $0 > 0 }
-                let counterWidths = counts.reduce(0.0) { $0 + size + 2 + Double(String($1).count) * 6 }
-                let elements = counts.count + exceptions.count
+                let numbers = counts.values.filter { $0 > 0 }
+                let counterWidths = numbers.reduce(0.0) { $0 + size + 2 + Double(String($1).count) * 6 }
+                let elements = numbers.count + exceptions.count
                 width = counterWidths + Double(exceptions.count) * size + Double(max(0, elements - 1)) * prefs.sessionGap
             }
             return width + (label.map { prefs.labelWidth($0) + prefs.sessionGap } ?? 0)

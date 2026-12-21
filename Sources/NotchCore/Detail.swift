@@ -34,8 +34,41 @@ public struct CommandRun: Equatable, Sendable {
     public var commit: String?
     public var ok: Bool?
     public var at: Double?
+    /// Shell predicates and filenames containing "test" say nothing about a test suite.
     public var isTest: Bool {
-        command.range(of: #"\b(test|vitest|jest|pytest)\b|scripts/test"#, options: .regularExpression) != nil
+        let run = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !run.contains(where: { "|;\n".contains($0) }) else { return false }
+        let components = run.components(separatedBy: "&&")
+        guard components.dropLast().allSatisfy({ $0.trimmingCharacters(in: .whitespaces).hasPrefix("cd ") }),
+              let last = components.last else { return false }
+        var words = last.split(whereSeparator: \.isWhitespace).map(String.init)
+        while let first = words.first, first.contains("=") { words.removeFirst() }
+        guard !words.isEmpty else { return false }
+        let name = (words.removeFirst() as NSString).lastPathComponent
+        let dryRun: Set<String> = ["--help", "-h", "--version", "-V", "--collect-only", "--collectonly", "--co",
+                                   "--no-run", "--list-tests", "--listTests", "--list", "--dry-run", "--showConfig",
+                                   "--show-only", "--showconfig", "--fixtures", "--markers", "--setup-only", "--setup-plan"]
+        guard !words.contains(where: { dryRun.contains(String($0.prefix(while: { $0 != "=" }))) }) else { return false }
+        if name == "swift", words.prefix(2) == ["test", "list"] { return false }
+        if name == "make", words.contains("-n") { return false }
+        if name == "ctest", words.contains("-N") { return false }
+        if ["pytest", "py.test", "jest", "vitest", "ctest", "xctest"].contains(name) { return true }
+        if ["python", "python3"].contains(name) { return words.prefix(2) == ["-m", "pytest"] || words.prefix(2) == ["-m", "unittest"] }
+        if ["sh", "bash", "zsh"].contains(name) {
+            guard let script = words.first else { return false }
+            return Self.testScript(script)
+        }
+        if Self.testScript(name) { return true }
+        if ["npx", "yarn", "pnpm", "bun", "npm"].contains(name) {
+            let action = words.first == "run" ? words.dropFirst().first : words.first
+            return ["test", "vitest", "jest"].contains(action ?? "")
+        }
+        return ["swift", "cargo", "go", "make", "gradle", "gradlew", "dotnet", "mvn", "xcodebuild"].contains(name)
+            && words.first == "test"
+    }
+    private static func testScript(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        return name == "test.sh" || (name.hasPrefix("test-") && name.hasSuffix(".sh"))
     }
     public init(command: String, ok: Bool? = nil, at: Double? = nil, commit: String? = nil) {
         self.command = command; self.ok = ok; self.at = at; self.commit = commit
@@ -79,6 +112,9 @@ public struct AgentDetail: Equatable, Sendable {
     public var meta: DetailMeta
     /// Log order, newest last; capped, so the first one may be gone in a long session.
     public var prompts: [UserPrompt]
+    public var promptsLimited = false
+    /// A later message can repeat the initial text, including when both have no timestamp.
+    var promptsExcludeStart = false
     /// What the session began with, kept even when the log is read from its tail.
     public var startPrompt: UserPrompt?
     public init(plan: [PlanItem] = [], files: [FileChange] = [], commands: [CommandRun] = [],

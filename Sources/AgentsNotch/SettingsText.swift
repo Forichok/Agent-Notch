@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import NotchCore
 
 /// English by default, Russian when the system is Russian (see `Loc`). Plain words: no hooks, chips, effort or worktree in what people read.
@@ -11,6 +10,17 @@ enum SettingsText {
     static var presetHelp: String { Loc.t("A preset sets up the row, the list, limits and the card at once.", "Пресет сразу настраивает строку, список, лимиты и карточку.") }
     static var own: String { Loc.t("Custom", "Своё") }
     static var theme: String { Loc.t("Theme", "Тема") }
+    static var island: String { Loc.t("Notch", "Чёлка") }
+    static var islandStyle: String { Loc.t("Notch style", "Стиль чёлки") }
+    static var followApp: String { Loc.t("Match the app", "Как в приложении") }
+    static var blackIsland: String { Loc.t("Classic black", "Классический чёрный") }
+    static var islandPreview: String { Loc.t("Preview on hover", "Сводка при наведении") }
+    static var workAlerts: String { Loc.t("Activity alerts", "Сигналы о проблемах") }
+    static var panorama: String { Loc.t("Project harbor", "Гавань проектов") }
+    static var panoramaHelp: String {
+        Loc.t("Click a house to focus on a project. Requests stay visible. Medium and large widgets support the harbor in Midnight, Pixel and Terminal.",
+              "Нажмите на дом, чтобы выбрать проект. Запросы останутся видны. В среднем и большом виджетах гавань доступна в темах «Полночь», «Пиксель» и «Терминал».")
+    }
     static var themeMarks: String { Loc.t("As in the theme", "Как в теме") }
     static var marks: String { Loc.t("Agent icons", "Значки агентов") }
     static func theme(_ id: ThemeID) -> String {
@@ -28,9 +38,19 @@ enum SettingsText {
         case .wasteland: Loc.t("Wasteland", "Пустошь")
         case .pixel: Loc.t("Pixel", "Пиксель")
         case .ducks: Loc.t("Rubber Ducks", "Уточки")
+        case .aurora: Loc.t("Northern Lights", "Северное сияние")
+        case .kintsugi: Loc.t("Kintsugi", "Кинцуги")
+        case .reef: Loc.t("Coral Reef", "Коралловый риф")
+        case .risograph: Loc.t("Risograph", "Ризограф")
+        case .cassette: Loc.t("Cassette", "Кассета")
+        case .sakura: Loc.t("Sakura", "Сакура")
+        case .observatory: Loc.t("Observatory", "Обсерватория")
+        case .metro: Loc.t("Metro", "Метро")
+        case .cathedral: Loc.t("Stained Glass", "Витраж")
+        case .matcha: Loc.t("Matcha", "Матча")
         }
     }
-    static var markSize: String { Loc.t("Size", "Размер") }
+    static var markSize: String { Loc.t("Icon size", "Размер значков") }
     static var inRow: String { Loc.t("In the agent row", "В строке агента") }
     static var order: String { Loc.t("Order…", "Порядок…") }
     static var orderTitle: String { Loc.t("Row order", "Порядок в строке") }
@@ -123,12 +143,11 @@ enum SettingsText {
     static var cancel: String { Loc.t("Cancel", "Отмена") }
     static var about: String { Loc.t("About", "О приложении") }
     static var license: String { Loc.t("MIT License", "Лицензия MIT") }
-    static var github: String { Loc.t("GitHub link coming later", "Ссылка на GitHub появится позже") }
     static var version: String { Loc.t("Version", "Версия") }
 
     static var moveUp: String { Loc.t("Up", "Выше") }
     static var moveDown: String { Loc.t("Down", "Ниже") }
-    static var vendorIcons: String { Loc.t("Claude and Codex icons", "Значки Claude и Codex") }
+    static var vendorIcons: String { Loc.t("Claude, Codex and GLM icons", "Значки Claude, Codex и GLM") }
     static var vendorIcon: String { Loc.t("Icon", "Значок") }
     static var vendorIconHelp: String { Loc.t("Auto follows the theme and icon style. Other choices stay the same in every theme.", "Авто следует теме и стилю значков. Другие варианты сохраняются при смене темы.") }
     static var vendorIconThemes: String { Loc.t("Theme marks", "Значки тем") }
@@ -139,7 +158,10 @@ enum SettingsText {
     static var noSymbols: String { Loc.t("No symbols found. Try an exact SF Symbol name.", "Символы не найдены. Попробуйте точное имя SF Symbol.") }
     static let claude = "Claude"
     static let codex = "Codex"
+    static let glm = "GLM"
     static let claudeCode = "Claude Code"
+    /// The app GLM agents run in; its hooks are the ones Agent Notch writes.
+    static let zcode = "ZCode"
     static var light: String { Loc.t("Light model", "Лёгкая модель") }
     static var regular: String { Loc.t("Regular model", "Обычная модель") }
 
@@ -154,7 +176,7 @@ enum SettingsText {
         "attention": "Сначала ждущие", "recent": "Сначала новые", "name": "По имени",
         "auto": "Авто", "expanded": "Все", "collapsed": "Свёрнуты", "hidden": "Не показывать",
         "short": "5 часов", "weekly": "Неделя",
-        "allow": "Разрешить", "deny": "Отклонить", "list.key": "Открыть список", "vault.key": "Вставить промпт", "vault": "Промпты и скиллы",
+        "allow": "Разрешить", "deny": "Отклонить", "list.key": "Открыть список", "vault.key": "Вставить промпт", "commands.key": "Команды и итоги дня", "vault": "Промпты и скиллы",
         "statusMark": "Значок", "title": "Название", "model": "Модель", "effort": "Режим размышлений", "worktree": "Папка и ветка",
         "activity": "Что агент делает сейчас", "runningTime": "Время работы", "context": "Контекст", "cost": "Стоимость",
         "done": "Сделано", "remaining": "Осталось", "files": "Файлы", "log": "Лог", "prompts": "Запросы", "commands": "Команды и тесты",
@@ -172,7 +194,7 @@ enum SettingsText {
         "attention": "Waiting first", "recent": "Newest first", "name": "By name",
         "auto": "Auto", "expanded": "All", "collapsed": "Collapsed", "hidden": "Hidden",
         "short": "5 hours", "weekly": "Week",
-        "allow": "Allow", "deny": "Deny", "list.key": "Open the list", "vault.key": "Insert a prompt", "vault": "Prompts & skills",
+        "allow": "Allow", "deny": "Deny", "list.key": "Open the list", "vault.key": "Insert a prompt", "commands.key": "Commands and daily report", "vault": "Prompts & skills",
         "statusMark": "Icon", "title": "Name", "model": "Model", "effort": "Thinking mode", "worktree": "Folder and branch",
         "activity": "What the agent is doing", "runningTime": "Running time", "context": "Context", "cost": "Cost",
         "done": "Done", "remaining": "Remaining", "files": "Files", "log": "Log", "prompts": "Prompts", "commands": "Commands and tests",
@@ -191,26 +213,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .appearance: "circle.lefthalf.filled"
         case .list: "list.bullet"
-        case .requests: "questionmark"
+        case .requests: "exclamationmark.bubble"
         case .sounds: "speaker.wave.2.fill"
         case .vault: "text.quote"
         case .limits: "gauge.with.dots.needle.33percent"
         case .house: "house.fill"
         case .connection: "powerplug.fill"
         case .general: "gearshape.fill"
-        }
-    }
-    var tint: Color {
-        switch self {
-        case .appearance: Color(red: 0.04, green: 0.52, blue: 1)
-        case .list: Color(red: 0.37, green: 0.36, blue: 0.9)
-        case .requests: Color(red: 1, green: 0.62, blue: 0.04)
-        case .sounds: Color(red: 0.84, green: 0.28, blue: 0.44)
-        case .vault: Color(red: 0.62, green: 0.36, blue: 0.9)
-        case .limits: Color(red: 0.19, green: 0.69, blue: 0.78)
-        case .house: Color(red: 0.93, green: 0.45, blue: 0.3)
-        case .connection: Color(red: 0.2, green: 0.78, blue: 0.35)
-        case .general: Color(white: 0.56)
         }
     }
 }

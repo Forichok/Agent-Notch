@@ -2,292 +2,393 @@ import SwiftUI
 import NotchCore
 
 let dim = Ink.dim
+typealias AttentionItem = PanelListing.Attention
 
-/// The list under the notch: summary, what needs you, then projects → sessions → subagents.
+/// The toolbar stays put while requests and the session tree share one scroll position.
 struct PanelView: View {
+    static let width: CGFloat = 412
     @ObservedObject var store: Store
     @EnvironmentObject private var settings: AppSettings
-    /// Off for snapshots: ImageRenderer draws nothing inside a ScrollView.
+    @Environment(\.surfaceActive) private var active
     var scrolls = true
+    var actions = PanelActions()
     var onHeight: (CGFloat) -> Void = { _ in }
     @State private var expanded: [String: Bool] = [:]
+    @State private var folded: Set<String> = []
+    @State private var scope: PanelScope = .all
+    @State private var query = ""
+    @State private var searching = false
+    @State private var history = false
+    @State private var project: String?
+    @State private var cursor: Agent.ID?
+    @State private var visibleTicket: Int?
+    @EnvironmentObject private var usage: UsageModel
     private var theme: Theme { settings.currentTheme }
+    private var filtering: Bool { searching || scope != .all || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        let list = VStack(alignment: .leading, spacing: 0) { content(store.projects) }
-            .padding(.vertical, 6)
-            .modifier(Glow(color: theme.glow))
-            .background(GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) })
-        Group {
-            if scrolls { ScrollView { list } } else { list }
+        let projects = store.projects
+        let hidden = settings.rows.subagentTree == .hidden
+        let agents = PanelActivity.visible(projects, hideChildren: hidden)
+        let pending = store.hooks.pending.sorted { $0.delivery == .waiting && $1.delivery != .waiting }
+        let panorama = settings.showPanorama && pending.isEmpty
+        let focused = pending.isEmpty ? projects.first { $0.id == project } : nil
+        let counts = focused.map { PanelActivity.visible([$0], hideChildren: hidden) } ?? agents
+        let listing = PanelListing(projects: settings.listSections(projects), scope: scope, query: query,
+                                   pinned: pending.map(\.event.agentKey), hideChildren: hidden, focus: focused?.id)
+        let target = searching ? listing.target(after: cursor, step: 0) : nil
+        let list = VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 1).id("list-start")
+            requests(listing, pending: pending, multi: projects.count > 1, target: target?.id)
+            if !searching && pending.isEmpty && (history || (scope == .all && project == nil)) {
+                DeskBanner(desk: store.desk, history: history, open: actions.openDesk)
+            }
+            if history {
+                PanelHistory(history: store.activity.history, agents: agents, select: store.select)
+            } else {
+                sessions(listing, projects: projects, pending: pending, target: target?.id)
+            }
+            UsageInline(usage: usage, settings: settings).id("limits")
         }
-        .onPreferenceChange(HeightKey.self) { h in onHeight(h) }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+        .background(MeasureListHeight())
+        VStack(spacing: 0) {
+            PanelToolbar(agents: counts, actions: actions, scope: $scope, searching: $searching, query: $query,
+                         projects: projects, showPanorama: panorama, project: $project,
+                         history: $history, unread: store.activity.history.hasUnread,
+                         matches: listing.matches.count, move: { step in
+                cursor = searchTarget(step: step)?.id
+            }, submit: {
+                // The field editor can retain its original submit closure while the highlight moves.
+                if let agent = searchTarget(step: 0) { store.select(agent) }
+            })
+            .fixedSize(horizontal: false, vertical: true)
+            .background(MeasureListHeight())
+            if scrolls {
+                ScrollViewReader { proxy in
+                    ScrollView { list }
+                        .background(GeometryReader { geometry in
+                            Color.clear.preference(key: RequestVisibilityKey.self,
+                                value: RequestVisibility(viewport: geometry.frame(in: .global)))
+                        })
+                        .onPreferenceChange(RequestVisibilityKey.self) { visibility in
+                            visibleTicket = visibility.visibleTicket
+                            store.showingShortcut(for: visibility.visibleTicket)
+                        }
+                        .onChange(of: usage.selectedVendor) { _, vendor in
+                            if vendor != nil { proxy.scrollTo("limits", anchor: .top) }
+                        }
+                        .onChange(of: store.listJump) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: scope) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: query) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: focused?.id) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: history) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: searching) { _, _ in proxy.scrollTo("list-start", anchor: .top) }
+                        .onChange(of: cursor) { _, id in
+                            guard let id else { return }
+                            if let request = pending.first(where: { $0.event.agentKey == id }) {
+                                proxy.scrollTo("request-\(request.ticket)")
+                            } else if listing.attention.contains(where: { $0.id == id }) {
+                                proxy.scrollTo("alert-" + id)
+                            } else {
+                                proxy.scrollTo("agent-" + id)
+                            }
+                        }
+                }
+            } else { list }
+            PanelFoot(usage: usage, agents: agents.filter { $0.state.isLive })
+                .fixedSize(horizontal: false, vertical: true)
+                .background(MeasureListHeight())
+        }
+        .onPreferenceChange(HeightKey.self, perform: onHeight)
         .onChange(of: settings.rows.subagentTree) { _, _ in expanded = [:] }
-        .frame(width: 380)
-        .themeSurface(theme)
-        .themed(theme)
+        .onChange(of: active) { _, visible in
+            if !visible {
+                if searching { actions.focusSearch(false) }
+                searching = false
+                reset()
+            }
+        }
+        .onChange(of: scope) { _, _ in showMatches() }
+        .onChange(of: query) { _, _ in showMatches() }
+        .onChange(of: searching) { _, _ in showMatches() }
+        .onChange(of: focused?.id) { _, name in
+            if name == nil { project = nil }
+            showMatches()
+        }
+        .onChange(of: history) { _, visible in
+            if visible { store.activity.markRead() }
+        }
+        .onChange(of: store.activity.history.hasUnread) { _, unread in
+            if unread && history && active { store.activity.markRead() }
+        }
+        .onChange(of: store.listJump) { _, _ in history = false }
+        .onChange(of: store.destination) { _, destination in
+            guard let destination else { return }
+            if searching { actions.focusSearch(false) }
+            searching = false
+            reset()
+            scope = destination.scope
+            project = destination.project
+            usage.selectedVendor = destination.limits
+            store.destination = nil
+        }
+        .onChange(of: pending.first?.ticket) { _, ticket in
+            if ticket != nil { history = false }
+        }
+        .frame(width: Self.width)
+        .modifier(Glow(color: theme.glow))
+        .themeSurface(theme).themed(theme)
         .font(.system(size: 12, design: theme.design))
-        // «Терминал» keeps the system label colour its rows always had.
-        .foregroundStyle(theme.id == .terminal ? AnyShapeStyle(.primary) : AnyShapeStyle(Ink.text))
+        .foregroundStyle(Ink.text)
     }
 
-    @ViewBuilder private func content(_ projects: [ProjectNode]) -> some View {
-        if projects.isEmpty {
-            PanelHeader(usage: store.usage).padding(.horizontal, 12)
-            UsageInline(usage: store.usage)
-            Note(text: SettingsListText.empty(minutes: settings.appearance.finishedMinutes))
-        } else {
-            Summary(projects: projects, usage: store.usage)
-            UsageInline(usage: store.usage)
-            let items = attention(projects)
-            let firstAsk = store.hooks.pending.first(where: { $0.delivery == .waiting })?.ticket
-            ForEach(items, id: \.agent.id) { item in
-                let requests = store.hooks.pending.filter { $0.event.agentKey == item.agent.id }
-                if requests.isEmpty {
-                    AttentionRow(item: item, multi: projects.count > 1, store: store, ask: nil)
-                } else {
-                    ForEach(requests) { ask in
-                        AttentionRow(item: item, multi: projects.count > 1, store: store, ask: ask, first: ask.ticket == firstAsk)
-                    }
-                }
-            }
-            ForEach(settings.listSections(projects)) { p in
-                if settings.rows.groupByProject && projects.count > 1 { ProjectHeader(project: p) }
-                ForEach(p.sessions) { s in session(s) }
-            }
-        }
+    private func searchTarget(step: Int) -> Agent? {
+        guard searching else { return nil }
+        let pending = store.hooks.pending.sorted { $0.delivery == .waiting && $1.delivery != .waiting }
+        let current = PanelListing(projects: settings.listSections(store.projects), scope: scope, query: query,
+                                   pinned: pending.map(\.event.agentKey), hideChildren: settings.rows.subagentTree == .hidden)
+        return current.target(after: cursor, step: step)
     }
 
-    @ViewBuilder private func session(_ s: SessionNode) -> some View {
-        let open = settings.rows.subagentTree.showsChildren(override: expanded[s.id], kids: s.kids)
-        Row(action: { store.select(s.agent) }, open: { store.open(s.agent) }) {
-            RowParts(agent: s.agent)
-            if !s.kids.isEmpty && (s.kids.count > 2 || !open) {
-                Button { expanded[s.id] = !open } label: {
-                    HStack(spacing: 2) {
-                        if !open && settings.rows.subagentTree != .hidden { ForEach(s.kids) { k in AgentStatusMark(agent: k, small: true) } }
-                        Text(settings.rows.subagentTree == .hidden ? "\(s.kids.count)" : (open ? "▾" : "▸ \(s.kids.count)")).foregroundStyle(dim).padding(.leading, 3)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(settings.rows.subagentTree == .hidden)
-            }
-        }
-        if open {
-            // Finished subagents fold into one line; each mark still opens its card.
-            let done = s.doneKids
-            let rows = s.liveKids.count + (done.isEmpty ? 0 : 1)
-            ForEach(Array(s.liveKids.enumerated()), id: \.element.id) { i, k in
-                Row(indent: true, last: i == rows - 1, action: { store.select(k) }, open: { store.open(k) }) {
-                    RowParts(agent: k, small: true)
-                }
-            }
-            if !done.isEmpty {
-                Row(indent: true, last: true, action: done.count == 1 ? { store.select(done[0]) } : nil,
-                    open: done.count == 1 ? { store.open(done[0]) } : nil) {
-                    HStack(spacing: 2) {
-                        ForEach(done) { k in
-                            Button { RowClick.isDouble ? store.open(k) : store.select(k) } label: { AgentStatusMark(agent: k, small: true).padding(3) }.buttonStyle(.plain)
+    private func showMatches() {
+        cursor = nil
+        expanded.removeAll()
+        folded.removeAll()
+    }
+
+    private func reset() {
+        project = nil
+        history = false
+        scope = .all
+        query = ""
+    }
+
+    @ViewBuilder private func requests(_ listing: PanelListing, pending: [PendingAsk], multi: Bool,
+                                       target: Agent.ID?) -> some View {
+        let first = pending.first { $0.delivery == .waiting }?.ticket
+        let byAgent = Dictionary(listing.attention.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Keep the oldest actionable request next to the top edge, even with failed deliveries.
+        ForEach(pending) { ask in
+            if let item = byAgent[ask.event.agentKey] {
+                AttentionRow(item: item, multi: multi, store: store, ask: ask, first: ask.ticket == first,
+                             shortcutVisible: !scrolls || ask.ticket == visibleTicket)
+                    .modifier(SearchMark(active: target == item.id && pending.first { $0.event.agentKey == item.id }?.ticket == ask.ticket))
+                    .id("request-\(ask.ticket)")
+                    .background {
+                        if scrolls && ask.ticket == first {
+                            GeometryReader { geometry in
+                                Color.clear.preference(key: RequestVisibilityKey.self,
+                                    value: RequestVisibility(ticket: ask.ticket, row: geometry.frame(in: .global)))
+                            }
                         }
                     }
-                    Text(done.count == 1 ? "\(done[0].title) — " + Loc.t("done", "готово") : Loc.t("\(done.count) more done", "ещё \(done.count) готово"))
-                        .foregroundStyle(dim).lineLimit(1)
-                    Spacer()
-                }
             }
         }
     }
 
-    private func attention(_ projects: [ProjectNode]) -> [AttentionItem] {
-        projects.flatMap { p in
-            p.sessions.flatMap { s in
-                s.all.filter(\.state.needsAttention).map { a in
-                    AttentionItem(agent: a, project: p.name, parent: a.id == s.id ? nil : s.agent.title)
+    @ViewBuilder private func sessions(_ listing: PanelListing, projects: [ProjectNode], pending: [PendingAsk],
+                                       target: Agent.ID?) -> some View {
+        let multi = projects.count > 1
+        ForEach(listing.attention.filter { item in !pending.contains { $0.event.agentKey == item.id } }) { item in
+            AttentionRow(item: item, multi: multi, store: store, ask: nil)
+                .modifier(SearchMark(active: target == item.id)).id("alert-" + item.id)
+        }
+        if projects.isEmpty {
+            PanelEmpty(filtered: false) { actions.openSettings(.connection) }
+        } else if listing.firstMatch == nil {
+            PanelEmpty(filtered: true, action: reset)
+        }
+        let treeTarget = listing.treeSelection(target)
+        ForEach(listing.projects) { project in
+            let grouped = settings.rows.groupByProject
+            let closed = grouped && folded.contains(project.id) && !project.all.contains { $0.id == treeTarget }
+            if grouped {
+                ProjectHeader(project: project, closed: closed) {
+                    if closed { folded.remove(project.id) } else { folded.insert(project.id) }
+                }
+            }
+            if !closed {
+                ForEach(project.sessions) { session($0, target: treeTarget) }
+            }
+        }
+    }
+
+    @ViewBuilder private func session(_ session: SessionNode, target: Agent.ID?) -> some View {
+        let mode = settings.rows.subagentTree
+        let open = session.kids.contains { $0.id == target } || mode.showsChildren(override: expanded[session.id] ?? (filtering ? true : nil), kids: session.kids)
+        let root = session.agent
+        Row(selected: (searching ? target : store.selected) == root.id, action: { store.select(root) }, open: { store.open(root) }) {
+            RowParts(agent: root, panel: true)
+            if !session.kids.isEmpty && mode != .hidden {
+                let count = session.kids.count
+                Button { expanded[session.id] = !open } label: {
+                    HStack(spacing: 4) {
+                        if !open {
+                            ForEach(session.kids.prefix(3)) { AgentStatusMark(agent: $0, small: true) }
+                        }
+                        Text("\(count)").monospacedDigit()
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.secondary)
+                    .padding(.horizontal, 4).frame(minHeight: 23).contentShape(Rectangle())
+                }
+                .fixedSize().buttonStyle(.plain)
+                .accessibilityLabel(Loc.t("Subagents", "Субагенты") + ", \(count)")
+                .help(open ? Loc.t("Collapse subagents", "Свернуть субагентов") : Loc.t("Show subagents", "Показать субагентов"))
+            }
+        }
+        .modifier(SearchMark(active: target == root.id)).id("agent-" + root.id)
+        if open {
+            let done = session.doneKids
+            let kids = filtering ? session.kids : session.liveKids
+            let compactDone = !filtering && !done.isEmpty
+            ForEach(Array(kids.enumerated()), id: \.element.id) { index, child in
+                Row(indent: true, last: !compactDone && index == kids.count - 1, selected: (searching ? target : store.selected) == child.id,
+                    action: { store.select(child) }, open: { store.open(child) }) {
+                    RowParts(agent: child, small: true, panel: true)
+                }
+                .modifier(SearchMark(active: target == child.id)).id("agent-" + child.id)
+            }
+            if compactDone {
+                Row(indent: true, last: true, selected: done.contains { $0.id == store.selected },
+                    action: done.count == 1 ? { store.select(done[0]) } : nil,
+                    open: done.count == 1 ? { store.open(done[0]) } : nil) {
+                    HStack(spacing: 2) {
+                        ForEach(done.prefix(7)) { agent in
+                            Button { RowClick.isDouble ? store.open(agent) : store.select(agent) } label: {
+                                AgentStatusMark(agent: agent, small: true).padding(3)
+                            }.buttonStyle(.plain).help(agent.title).accessibilityLabel(agent.title)
+                        }
+                    }
+                    if done.count > 7 {
+                        Menu("+\(done.count - 7)") {
+                            ForEach(done.dropFirst(7)) { agent in
+                                Button(agent.title) { store.select(agent) }
+                            }
+                        }.fixedSize().menuStyle(.borderlessButton)
+                    }
+                    Text(done.count == 1 ? done[0].title + " · " + Loc.t("done", "готово")
+                         : Loc.t("\(done.count) finished", "Завершено \(done.count)"))
+                        .foregroundStyle(dim).lineLimit(1).font(.system(size: 11))
+                    Spacer(minLength: 0)
                 }
             }
         }
-        .sorted { $0.agent.state < $1.agent.state }
+    }
+}
+
+private struct SearchMark: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            if active {
+                Capsule().fill(Ink.accent).frame(width: 3).padding(.leading, 5).padding(.vertical, 5)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+private struct MeasureListHeight: View {
+    var body: some View {
+        GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) }
     }
 }
 
 private struct HeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
 }
 
-struct AttentionItem {
-    let agent: Agent
-    let project: String
-    let parent: String?
-}
-
-struct AttentionRow: View {
-    let item: AttentionItem
-    let multi: Bool
-    @ObservedObject var store: Store
-    let ask: PendingAsk?
-    /// The first open request answers to the hotkeys; its row shows them.
-    var first = false
-    /// The desktop widget opens its own card; the list selects in the store.
-    var select: ((Agent) -> Void)?
-    @Environment(\.theme) private var theme
-
-    private var requestAgent: Agent {
-        var agent = item.agent
-        if let ask { agent.state = ask.delivery == .notDelivered ? .error : .waiting }
-        return agent
-    }
-
-    var body: some View {
-        let a = requestAgent
-        let waiting = a.state == .waiting
-        HStack(alignment: .top, spacing: 7) {
-            AgentStatusMark(agent: a).padding(.top, 4)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text("\(a.vendor == .claude ? "Claude" : "Codex") · \(a.title)").lineLimit(1)
-                    if let parent = item.parent { Text("← \(parent)").foregroundStyle(dim).lineLimit(1) }
-                    if multi { Text(item.project).foregroundStyle(dim).lineLimit(1) }
-                }
-                .contentShape(Rectangle()).onTapGesture { RowClick.isDouble ? store.open(a) : (select ?? store.select)(a) }
-                if let ask { DeliveryStatus(ask: ask, agent: a, store: store) }
-                if let ask, ask.delivery != .waiting {
-                    Request(event: ask.event)
-                } else if let ask, ask.event.isQuestion {
-                    QuestionChoices(ask: ask, store: store).id(ask.ticket)
-                } else if let ask, ask.event.isPlan {
-                    PlanChoices(ask: ask, store: store).id(ask.ticket)
-                } else if let ask {
-                    Request(event: ask.event)
-                    Choices(ask: ask, store: store, hint: first)
-                } else {
-                    Text(waiting ? Loc.t("asks: ", "просит: ") + (a.ask ?? Loc.t("approval", "подтверждение")) : Loc.t("repeats the same error", "повторяет одну и ту же ошибку"))
-                        .foregroundStyle(waiting ? Ink.askText : dim).lineLimit(1).truncationMode(.middle)
-                        .font(.system(size: 11))
-                }
-            }
-            Spacer(minLength: 6)
-            if ask == nil {
-                Button(waiting ? Loc.t("Answer", "Ответить") : Loc.t("Chat", "Чат")) { store.open(a) }
-                    .buttonStyle(Pill(primary: waiting))
-            }
-        }
-        .padding(.horizontal, 12 + theme.rowInset).padding(.vertical, 6 + (theme.rowInset > 0 ? 2 : 0))
-        .background(ThemeRowFill(style: waiting ? Ink.waitingBg : Ink.errorBg))
-        .padding(.vertical, theme.rowInset > 0 ? 2 : 0)
+private struct RequestVisibility: Equatable {
+    var viewport: CGRect?
+    var ticket: Int?
+    var row: CGRect?
+    var visibleTicket: Int? {
+        guard let viewport, let row, row.height > 0, viewport.insetBy(dx: -1, dy: -1).contains(row) else { return nil }
+        return ticket
     }
 }
 
-/// What exactly the agent wants to run: tool, then the command or file in monospace.
-private struct Request: View {
-    let event: HookEvent
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(event.tool.map { $0.hasPrefix("mcp__") ? "MCP" : $0 } ?? Loc.t("action", "действие")).foregroundStyle(dim)
-            // The approval row shows exactly what gets approved, whole (up to 12 lines), never the shortened activity line.
-            Text(event.full ?? event.plan ?? (event.questions.isEmpty ? nil : event.questions.map(\.question).joined(separator: "\n"))
-                 ?? Loc.t("no details", "без подробностей"))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(event.isRisky ? Ink.error : Ink.code)
-                .lineLimit(event.isLong || event.isQuestion || event.isPlan ? 12 : 1).truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-        }
-        .font(.system(size: 11))
-    }
-}
-
-private struct Choices: View {
-    let ask: PendingAsk
-    let store: Store
-    let hint: Bool
-    @EnvironmentObject private var settings: AppSettings
-    var body: some View {
-        HStack(spacing: 6) {
-            Button(SettingsListText.allow(hint: hint && !ask.event.needsClick, shortcut: settings.shortcuts.allow)) { store.decide(ask, .allow) }
-                .buttonStyle(Pill(primary: true))
-            AlwaysButton(ask: ask, store: store)
-            Button(SettingsListText.deny(hint: hint, shortcut: settings.shortcuts.deny)) { store.decide(ask, .deny) }
-                .buttonStyle(Pill(primary: false))
-            Button(Loc.t("In the agent window", "В окне агента")) { store.decide(ask, .pass) }
-                .buttonStyle(.plain).foregroundStyle(dim).font(.system(size: 11)).lineLimit(1)
-            if ask.event.isRisky { Text(Loc.t("dangerous", "опасно")).foregroundStyle(Ink.error).font(.system(size: 10.5, weight: .medium)) }
-        }
-        .padding(.top, 2)
-    }
-}
-
-private struct Summary: View {
-    let projects: [ProjectNode]
-    let usage: UsageModel
-    var body: some View {
-        let live = projects.flatMap(\.live)
-        let waiting = live.filter { $0.state == .waiting }.count
-        let errors = live.filter { $0.state == .error }.count
-        VStack(alignment: .leading, spacing: 6) {
-            PanelHeader(usage: usage)
-        HStack(spacing: 10) {
-            VendorCount(vendor: .claude, n: live.filter { $0.vendor == .claude }.count, label: "Claude")
-            VendorCount(vendor: .codex, n: live.filter { $0.vendor == .codex }.count, label: "Codex")
-            if waiting > 0 { Text(Loc.t("\(waiting) waiting", "\(waiting) ждёт")).foregroundStyle(Ink.waiting) }
-            if errors > 0 { Text(Loc.t("\(errors) with errors", "\(errors) с ошибкой")).foregroundStyle(Ink.error) }
-            Spacer()
-            Text(projects.count > 1 ? Loc.t("projects: \(projects.count)", "проектов: \(projects.count)") : projects[0].name).foregroundStyle(dim)
-        }
-        }
-        .font(.system(size: 11))
-        .foregroundStyle(Ink.secondary)
-        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
-        .overlay(alignment: .bottom) { Rectangle().fill(Ink.rule).frame(height: 0.5) }
-        .padding(.bottom, 4)
-    }
-}
-
-private struct VendorCount: View {
-    let vendor: Vendor
-    let n: Int
-    let label: String
-    @EnvironmentObject private var settings: AppSettings
-    var body: some View {
-        if n > 0 {
-            HStack(spacing: 4) {
-                ThemedVendorMark(vendor: vendor)
-                Text("\(n) \(label)")
-            }
-        }
+private struct RequestVisibilityKey: PreferenceKey {
+    static let defaultValue = RequestVisibility()
+    static func reduce(value: inout RequestVisibility, nextValue: () -> RequestVisibility) {
+        let next = nextValue()
+        if let viewport = next.viewport { value.viewport = viewport }
+        if let ticket = next.ticket { value.row = next.row; value.ticket = ticket }
     }
 }
 
 private struct ProjectHeader: View {
     let project: ProjectNode
-    @EnvironmentObject private var settings: AppSettings
+    let closed: Bool
+    let toggle: () -> Void
     @Environment(\.theme) private var theme
+    @State private var hover = false
+
     var body: some View {
-        let live = project.live
-        HStack(spacing: 8) {
-            Text(theme.headingPrefix + (theme.headingUppercase ? project.name.uppercased() : project.name))
-                .font(theme.headingFont).tracking(theme.headingUppercase ? 0.8 : 0).foregroundStyle(theme.headingUppercase ? Ink.dim : Ink.strong)
-            Spacer()
-            ForEach([Vendor.claude, .codex], id: \.self) { v in
-                let n = live.filter { $0.vendor == v }.count
-                if n > 0 {
-                    HStack(spacing: 3) {
-                        ThemedVendorMark(vendor: v)
-                        Text("\(n)").foregroundStyle(dim).font(.system(size: 11))
-                    }
-                }
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Image(systemName: closed ? "folder" : "folder.fill")
+                    .foregroundStyle(hover ? Ink.accent : Ink.dim).font(.system(size: 11))
+                    .frame(width: 16)
+                Text(theme.headingPrefix + (theme.headingUppercase ? project.name.uppercased() : project.name))
+                    .font(theme.headingFont).tracking(theme.headingUppercase ? 0.7 : 0)
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Ink.strong)
+                Text(String(project.all.count)).monospacedDigit().foregroundStyle(Ink.dim)
+                Rectangle().fill(Ink.rule).frame(height: 0.5)
+                Image(systemName: closed ? "chevron.right" : "chevron.down")
+                    .foregroundStyle(hover ? Ink.text : Ink.dim).font(.system(size: 9, weight: .semibold))
             }
+            .font(.system(size: 11)).frame(minHeight: 25).contentShape(Rectangle())
         }
-        .padding(.horizontal, 12).padding(.top, theme.headingUppercase ? 12 : 8).padding(.bottom, theme.headingUppercase ? 4 : 3)
+        .buttonStyle(.plain).onHover { hover = $0 }
+        .padding(.horizontal, 16).padding(.top, 4)
+        .accessibilityLabel(project.name + ", \(project.all.count)")
+        .accessibilityValue(closed ? Loc.t("Collapsed", "Свёрнуто") : Loc.t("Expanded", "Развёрнуто"))
     }
 }
 
-private struct Note: View {
-    let text: String
+private struct PanelFoot: View {
+    @ObservedObject var usage: UsageModel
+    let agents: [Agent]
+    @EnvironmentObject private var settings: AppSettings
     var body: some View {
-        Text(text).foregroundStyle(dim).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 8)
+        HStack(spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                counts(compact: false)
+                counts(compact: true)
+            }
+            Spacer(minLength: 0)
+            LimitChips(usage: usage, settings: settings)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, agents.isEmpty ? 0 : 9)
+        .padding(.bottom, agents.isEmpty ? 5 : 2)
+        .overlay(alignment: .top) {
+            if !agents.isEmpty { Rectangle().fill(Ink.rule).frame(height: 0.5).padding(.horizontal, 14) }
+        }
+    }
+
+    private func counts(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            ForEach(Vendor.allCases, id: \.self) { vendor in
+                let count = agents.filter { $0.vendor == vendor }.count
+                if count > 0 {
+                    HStack(spacing: 4) {
+                        ThemedVendorMark(vendor: vendor)
+                        Text(String(count) + (compact ? "" : " " + vendor.title))
+                            .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Ink.secondary)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(vendor.title + ", " + String(count))
+                    .help(vendor.title)
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -304,6 +405,7 @@ enum RowClick {
 private struct Row<Content: View>: View {
     var indent = false
     var last = false
+    var selected = false
     var action: (() -> Void)?
     var open: (() -> Void)?
     @ViewBuilder var content: () -> Content
@@ -314,13 +416,25 @@ private struct Row<Content: View>: View {
         HStack(spacing: 7) {
             if indent { TreeLine(last: last).frame(width: 12) }
             content()
+            if let open {
+                PanelTool(icon: "arrow.up.right", title: Loc.t("Open session", "Открыть сессию"), action: open)
+                    .opacity(hover || selected ? 1 : 0)
+                    .allowsHitTesting(hover || selected)
+            }
         }
-        .padding(.horizontal, 12 + theme.rowInset)
-        .frame(minHeight: 22)
-        .background { if hover && action != nil { ThemeRowFill(style: Ink.hover) } }
+        .padding(.horizontal, 16)
+        .frame(minHeight: indent ? 25 : 30)
+        .background {
+            if selected { ThemeRowFill(style: Ink.optionOn) }
+            else if hover && action != nil { ThemeRowFill(style: Ink.hover) }
+        }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { if RowClick.isDouble, let open { open() } else { action?() } }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: Loc.t("Show card", "Показать карточку")) { action?() }
+        .accessibilityAction(named: Loc.t("Open session", "Открыть сессию")) { open?() }
     }
 }
 
@@ -374,9 +488,9 @@ private struct PillBody: View {
 
     private func pill(shape: RoundedRectangle, pressed: Bool) -> some View {
         configuration.label
-            .font(.system(size: 11, weight: theme.hardShadow ? .heavy : primary && theme.id != .terminal ? .semibold : .medium,
+            .font(.system(size: 11, weight: theme.hardShadow ? .heavy : primary ? .semibold : .medium,
                           design: theme.id == .console ? .monospaced : theme.design))
-            .padding(.horizontal, theme.pillRadius > 20 ? 10 : 8).padding(.vertical, theme.pillRadius > 20 || theme.hardShadow ? 3 : 2)
+            .padding(.horizontal, theme.pillRadius > 20 ? 10 : 8).padding(.vertical, theme.id == .terminal || theme.id == .pixel ? 4 : 3)
             .background {
                 if primary, let colors = theme.primaryGradient {
                     shape.fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))

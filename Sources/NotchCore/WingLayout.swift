@@ -15,7 +15,7 @@ public enum WingGroup: Equatable, Sendable {
     /// Every live agent drawn: each session mark followed by smaller marks of its live subagents.
     case detailed(letter: String?, sessions: [[Mark]])
     /// Working agents counted per vendor; waiting and failing ones still drawn one by one.
-    case counters(letter: String?, claude: Int, codex: Int, exceptions: [Mark])
+    case counters(letter: String?, counts: [Vendor: Int], exceptions: [Mark])
 }
 
 public struct WingLayout: Equatable, Sendable {
@@ -47,10 +47,9 @@ public enum Wing {
     }
 
     static func counters(_ agents: [Agent], letter: String?) -> WingGroup {
-        let working = agents.filter { $0.state == .working }
-        return .counters(letter: letter,
-                         claude: working.filter { $0.vendor == .claude }.count,
-                         codex: working.filter { $0.vendor == .codex }.count,
+        var counts: [Vendor: Int] = [:]
+        for a in agents where a.state == .working { counts[a.vendor, default: 0] += 1 }
+        return .counters(letter: letter, counts: counts,
                          exceptions: agents.filter(\.state.needsAttention).sorted { $0.state < $1.state }.map(Mark.init))
     }
 
@@ -61,9 +60,9 @@ public enum Wing {
             case let .detailed(letter, sessions):
                 let marks = sessions.map { s in 6 + Double(s.count - 1) * 5.5 }.reduce(0, +)
                 return marks + Double(max(sessions.count - 1, 0)) * 4 + (letter == nil ? 0 : 8)
-            case let .counters(letter, claude, codex, exceptions):
+            case let .counters(letter, counts, exceptions):
                 let counter = { (n: Int) in n == 0 ? 0.0 : 8 + Double(String(n).count) * 6 + 4 }
-                return counter(claude) + counter(codex) + Double(exceptions.count) * 10 + (letter == nil ? 0 : 8)
+                return counts.values.reduce(0.0) { $0 + counter($1) } + Double(exceptions.count) * 10 + (letter == nil ? 0 : 8)
             }
         }
         return body.reduce(0, +) + Double(max(groups.count - 1, 0)) * 15

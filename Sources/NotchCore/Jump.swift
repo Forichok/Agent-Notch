@@ -2,6 +2,8 @@ import Foundation
 
 public enum JumpTarget: Equatable {
     case claudeApp(URL), codexApp(URL)
+    /// ZCode, opened on the session's folder.
+    case zcodeApp(URL)
     case terminal(pid: Int32?, cwd: String?)
     case editor(bundleId: String, cwd: String?)
     case folder(String)
@@ -29,6 +31,8 @@ public enum JumpResolver {
     }
 
     public static func plan(agent: Agent, home: URL, processes: [CodexProcess]? = nil) -> JumpPlan {
+        // A GLM session lives in ZCode's own window: nothing to resume in a terminal.
+        if agent.vendor == .glm { return glm(agent, home: home) }
         var id = agent.parentId ?? agent.chatId ?? agent.id
         var path = agent.logPath.map { URL(fileURLWithPath: $0) }
         if agent.parentId != nil || path == nil { path = JumpLog.find(id: id, vendor: agent.vendor, home: home, near: path) }
@@ -94,6 +98,23 @@ public enum JumpResolver {
         } else { command = nil }
         let terminalOrigin = !["claude-desktop", "claude-vscode", "Codex Desktop", "codex_vscode"].contains(origin ?? "")
         return JumpPlan(targets: targets, resumeCommand: command, terminalOrigin: terminalOrigin)
+    }
+
+    /// Open the folder in ZCode; a session without one, or a link nobody answers, opens the folder itself.
+    static func glm(_ agent: Agent, home: URL) -> JumpPlan {
+        let cwd = absolute(agent.cwd)
+        var targets: [JumpTarget] = []
+        if let cwd, !hasControls(cwd), let url = zcodeURL(cwd) { targets.append(.zcodeApp(url)) }
+        targets.append(.folder(cwd ?? home.path))
+        return JumpPlan(targets: targets, resumeCommand: nil, terminalOrigin: false)
+    }
+
+    /// The link ZCode's own Finder command sends: `zcode://workspace/open?path=<folder>`.
+    public static func zcodeURL(_ path: String) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = "zcode"; parts.host = "workspace"; parts.path = "/open"
+        parts.queryItems = [URLQueryItem(name: "path", value: path)]
+        return parts.url
     }
 
     private static func hasControls(_ value: String) -> Bool {

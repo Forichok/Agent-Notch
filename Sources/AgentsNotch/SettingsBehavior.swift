@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import NotchCore
 
 struct SettingsRequests: View {
     @ObservedObject var settings: AppSettings
@@ -10,6 +11,13 @@ struct SettingsRequests: View {
                 Toggle(isOn: $settings.answerFromNotch) { SettingsLabel(SettingsText.answer, hint: SettingsText.answerHelp) }
                     .toggleStyle(.switch)
                 Toggle(SettingsText.openRequest, isOn: $settings.behavior.openOnRequest).toggleStyle(.switch)
+            }
+            Section {
+                Toggle(isOn: $settings.workAlerts) {
+                    SettingsLabel(SettingsText.workAlerts, hint: Loc.t(
+                        "Checks recent activity locally for repeated failures, file overlaps, quiet sessions and low resources.",
+                        "Ищет повторные сбои, правки одного файла, долгие паузы и нехватку ресурсов. Проверка идёт на этом Mac."))
+                }.toggleStyle(.switch).id(SettingsText.workAlerts)
             }
             SettingsShortcuts(settings: settings)
         }

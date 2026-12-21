@@ -22,6 +22,7 @@ struct SettingsListSection: View {
             Section(SettingsText.vendors) {
                 Toggle(SettingsText.claude, isOn: $settings.behavior.claude).toggleStyle(.switch)
                 Toggle(SettingsText.codex, isOn: $settings.behavior.codex).toggleStyle(.switch)
+                Toggle(SettingsText.glm, isOn: $settings.behavior.glm).toggleStyle(.switch)
             }
             Section(SettingsText.wing) {
                 SettingsChoice(title: SettingsText.wingContent, value: $settings.wing.content)

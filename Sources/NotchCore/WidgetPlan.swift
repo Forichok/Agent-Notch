@@ -29,6 +29,18 @@ public enum WidgetPlan {
         return build(sections, tree: tree, pinned: pinned, dropFinished: true, fold: true, capacity: capacity)
     }
 
+    /// Focusing is an explicit request for the entire project. Scroll instead of folding it to fit.
+    public static func focusedLines(_ projects: [ProjectNode], selection: ProjectNode,
+                                    tree: SessionTreeMode, order: SessionSort) -> [WidgetLine] {
+        let others = projects.filter { $0.id != selection.id && $0.worst.needsAttention }
+        let alerts = lines(others, tree: tree, capacity: 0).filter {
+            if case .attention = $0 { return true }
+            return false
+        }
+        let mine = ListFilter.sections([selection], grouped: false, order: order)
+        return alerts + lines(mine, tree: tree, capacity: .max)
+    }
+
     public static func cost(_ lines: [WidgetLine]) -> Int {
         lines.reduce(0) { sum, line in
             if case .attention = line { return sum + attentionCost }
@@ -97,7 +109,17 @@ public enum WidgetText {
         if (2...4).contains(last) && !(12...14).contains(tens) { return "агента работают" }
         return "агентов работают"
     }
-    public static func waiting(_ n: Int) -> String { Loc.t("\(n) waiting", "\(n) ждёт ответа") }
+    public static func active(_ n: Int) -> String {
+        guard Loc.isRussian else { return n == 1 ? "active agent" : "active agents" }
+        let last = n % 10, tens = n % 100
+        if last == 1 && tens != 11 { return "активный агент" }
+        if (2...4).contains(last) && !(12...14).contains(tens) { return "активных агента" }
+        return "активных агентов"
+    }
+    public static func waiting(_ n: Int) -> String {
+        let single = n % 10 == 1 && n % 100 != 11
+        return Loc.t("\(n) waiting", single ? "\(n) ждёт ответа" : "\(n) ждут ответа")
+    }
     public static func errors(_ n: Int) -> String { Loc.t(n == 1 ? "1 error" : "\(n) errors", n == 1 ? "1 ошибка" : "\(n) с ошибкой") }
     public static func more(_ n: Int) -> String { Loc.t("and \(n) more", "и ещё \(n)") }
     public static var idle: String { Loc.t("No agents running", "Агенты не запущены") }

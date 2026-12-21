@@ -4,6 +4,7 @@ import Foundation
 /// The look of the list, the card and the toast. The wing stays black: it sits on the camera housing.
 public enum ThemeID: String, Codable, CaseIterable, Sendable {
     case terminal, glass, paper, midnight, console, phosphor, synthwave, blueprint, brutal, hologram, wasteland, pixel, ducks
+    case aurora, kintsugi, reef, risograph, cassette, sakura, observatory, metro, cathedral, matcha
 
     /// The terminal keeps the chosen mark style; every other theme draws its own mark.
     public var hasMark: Bool { self != .terminal }
@@ -63,14 +64,23 @@ public enum VendorIcon: Equatable, Hashable, Codable, Sendable {
 public struct VendorIconPrefs: Codable, Equatable, Sendable {
     public var claude: VendorIcon = .auto
     public var codex: VendorIcon = .auto
+    public var glm: VendorIcon = .auto
     public init() {}
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         claude = (try? c.decode(VendorIcon.self, forKey: .claude)) ?? .auto
         codex = (try? c.decode(VendorIcon.self, forKey: .codex)) ?? .auto
+        // Saved before GLM was known: the new vendor starts on «Авто».
+        glm = (try? c.decodeIfPresent(VendorIcon.self, forKey: .glm)) ?? .auto
     }
     public subscript(_ vendor: Vendor) -> VendorIcon {
-        get { vendor == .claude ? claude : codex }
-        set { if vendor == .claude { claude = newValue } else { codex = newValue } }
+        get { switch vendor { case .claude: claude; case .codex: codex; case .glm: glm } }
+        set {
+            switch vendor {
+            case .claude: claude = newValue
+            case .codex: codex = newValue
+            case .glm: glm = newValue
+            }
+        }
     }
 }

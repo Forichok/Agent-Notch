@@ -28,7 +28,7 @@ public enum UsageView {
 
 public enum UsageViewText {
     public static var stale: String { Loc.t("no fresh data", "нет свежих данных") }
-    public static func vendor(_ vendor: Vendor) -> String { vendor == .claude ? "Claude" : "Codex" }
+    public static func vendor(_ vendor: Vendor) -> String { vendor.title }
     public static func percent(_ value: Double) -> String {
         value.isFinite ? String(format: "%.0f%%", value) : "—"
     }

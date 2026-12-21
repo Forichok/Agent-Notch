@@ -119,6 +119,78 @@ struct PromptChecks {
         }
     }
 
+    /// Large screenshot records can move a follow-up outside both the header and the activity tail.
+    func betweenHeadAndTail() throws {
+        func said(_ text: String) -> Rec {
+            ["type": "response_item", "payload": ["type": "message", "role": "user", "content": [["type": "input_text", "text": text]]]]
+        }
+        let padding: Rec = ["type": "padding", "value": String(repeating: "x", count: 3 << 20)]
+        try detail.fixture([said("start"), padding, said("install"), said("<environment_context>test</environment_context>"),
+                            said("restart"), padding, padding, padding, said("check")]) { path in
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .codex))
+            XCTAssertEqual(d.startPrompt?.text, "start")
+            XCTAssertEqual(d.prompts.map(\.text), ["install", "restart", "check"])
+            XCTAssertEqual(CardContent.prompts(d).later.map(\.text), ["check", "restart", "install"])
+        }
+        let start: Rec = ["type": "user", "message": ["content": "initial"]]
+        let reply: Rec = ["type": "user", "message": ["content": "again"]]
+        let hidden: Rec = ["type": "user", "message": ["content": "helper"], "isSidechain": true]
+        try detail.fixture([start, reply, hidden, padding, padding, padding, reply]) { path in
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertEqual(d.prompts.map(\.text), ["again", "again"])
+            let child = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude, agentId: "helper"))
+            XCTAssertTrue(child.prompts.isEmpty)
+        }
+    }
+
+    func promptAtCut() throws {
+        func user(_ text: String) -> Rec { ["type": "user", "message": ["content": text]] }
+        let start = user("start"), cut = user("cut"), tail = user("tail")
+        let bytes = (8 << 20) - (64 << 10)
+        func size(_ row: Rec) throws -> Int { try JSONSerialization.data(withJSONObject: row).count + 1 }
+        let length = try bytes - size(tail) - size(cut) / 2 - size(["type": "padding", "value": ""])
+        let padding: Rec = ["type": "padding", "value": String(repeating: "x", count: length)]
+        let header: Rec = ["type": "padding", "value": String(repeating: "x", count: 128 << 10)]
+        let before: [Rec] = [start, header] + (1...60).map { user("step \($0)") } + [cut]
+        try detail.fixture(before + [padding, tail]) { path in
+            let bytesOnDisk = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe).count
+            XCTAssertTrue(bytesOnDisk > 8 << 20, "exercise the bounded tail")
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertEqual(d.startPrompt?.text, "start")
+            XCTAssertEqual(d.prompts.count, 50)
+            XCTAssertEqual(d.prompts.suffix(2).map(\.text), ["cut", "tail"])
+        }
+        // The extra scan must accept a complete record starting exactly at its left edge.
+        try detail.fixture([start, header, cut]) { path in
+            let file = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+            defer { try? file.close() }
+            _ = try file.seekToEnd()
+            try file.write(contentsOf: Data("{}".utf8))
+            let spaces = try (32 << 20) - size(cut) - 2
+            let block = Data(repeating: 32, count: 1 << 20)
+            for _ in 0..<(spaces / block.count) { try file.write(contentsOf: block) }
+            try file.write(contentsOf: block.prefix(spaces % block.count))
+            try file.write(contentsOf: Data([10]))
+            try file.write(contentsOf: JSONSerialization.data(withJSONObject: tail))
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertTrue(d.promptsLimited)
+            XCTAssertEqual(d.prompts.map(\.text), ["cut", "tail"])
+        }
+        let screenshot: Rec = ["type": "padding", "value": String(repeating: "x", count: 9 << 20)]
+        try detail.fixture([start, start, cut, screenshot]) { path in
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertEqual(d.startPrompt?.text, "start")
+            XCTAssertEqual(d.prompts.map(\.text), ["start", "cut"])
+            XCTAssertEqual(CardContent.prompts(d).later.map(\.text), ["cut", "start"])
+        }
+        let block: Rec = ["type": "padding", "value": String(repeating: "x", count: 3 << 20)]
+        try detail.fixture([block, start, block, block, tail]) { path in
+            let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
+            XCTAssertEqual(d.startPrompt?.text, "start")
+            XCTAssertEqual(CardContent.prompts(d).later.map(\.text), ["tail"])
+        }
+    }
+
     /// Long prompts are kept whole up to a cap; only the newest prompts are kept.
     func bounds() throws {
         let rows: [Rec] = (0..<80).map { ["type": "user", "message": ["content": "запрос \($0)"]] }

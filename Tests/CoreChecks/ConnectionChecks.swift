@@ -138,6 +138,8 @@ struct ConnectionChecks {
         let missing = ConnectionReport.doctor(installer: inst)
         XCTAssertTrue(missing.contains("claude: config written: no"))
         XCTAssertTrue(missing.contains("codex: config written: no"))
+        XCTAssertTrue(missing.contains("glm: config written: no"))
+        XCTAssertTrue(missing.contains("ZCode sessions: not checked"))
         try inst.install(.codex)
         let text = ConnectionReport.doctor(installer: inst)
         XCTAssertTrue(text.contains("codex: config written: yes; helper alive: no; first hook received: no; Codex waits for trust: yes"))

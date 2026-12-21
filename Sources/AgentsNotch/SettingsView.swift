@@ -41,45 +41,52 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
 /// System Settings layout with a sidebar and grouped forms.
 struct SettingsView: View {
-    static let size = NSSize(width: 780, height: 640)
+    nonisolated static let size = NSSize(width: 880, height: 690)
     @EnvironmentObject private var settings: AppSettings
     @State var selection: SettingsSection = .appearance
+    @State private var query = ""
+    @State private var searchAnchor: String?
     /// Snapshots pass an isolated vault; the app shows the real one.
     var prompts: PromptStore = .shared
     var skills: SkillStore = .shared
 
+    init(selection: SettingsSection = .appearance, searchAnchor: String? = nil, prompts: PromptStore? = nil, skills: SkillStore? = nil) {
+        _selection = State(initialValue: selection)
+        _searchAnchor = State(initialValue: searchAnchor)
+        self.prompts = prompts ?? .shared
+        self.skills = skills ?? .shared
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(SettingsSection.allCases) { section in
-                    Button {
-                        if selection != section { selection = section; SoundPlayer.shared.play(.settingsSectionChanged, settings: settings) }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: section.icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                                .frame(width: 20, height: 20).background(section.tint, in: RoundedRectangle(cornerRadius: 5))
-                            Text(section.title).foregroundStyle(selection == section ? Color.white : Color.primary)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(selection == section ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
+            SettingsSidebar(selection: selection, query: $query) { section, term in
+                if let term {
+                    searchAnchor = term
+                    if section == .vault {
+                        if term == SkillText.tab { prompts.tab = .skills }
+                        if term == PromptText.stats { prompts.tab = .stats }
+                        if [PromptText.library, PromptText.restore, PromptText.clipboard].contains(term) { prompts.tab = .library }
                     }
-                    .buttonStyle(.plain)
+                } else { searchAnchor = nil }
+                if selection != section {
+                    selection = section
+                    SoundPlayer.shared.play(.settingsSectionChanged, settings: settings)
                 }
-                Spacer()
             }
-            .padding(.horizontal, 10).padding(.top, 46).frame(width: 210)
-            .background(Color.primary.opacity(0.035))
             Divider()
             VStack(alignment: .leading, spacing: 0) {
-                Text(selection.title).font(.system(size: 15, weight: .semibold)).padding(.leading, 30).padding(.top, 15).padding(.bottom, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(selection.title).font(.system(size: 23, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(selection.summary).font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 29).padding(.top, 22).padding(.bottom, 11)
                 Group {
                     switch selection {
-                    case .appearance: SettingsAppearance(settings: settings)
+                    case .appearance: SettingsAppearance(settings: settings, searchAnchor: searchAnchor)
                     case .list: SettingsListSection(settings: settings)
                     case .requests: SettingsRequests(settings: settings)
-                    case .sounds: SettingsSounds(settings: settings)
+                    case .sounds: SettingsSounds(settings: settings, searchAnchor: searchAnchor)
                     case .vault: SettingsPrompts(settings: settings, prompts: prompts, skills: skills)
                     case .limits: SettingsLimits(settings: settings)
                     case .house: SettingsHouse(settings: settings)
@@ -93,7 +100,12 @@ struct SettingsView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 720, minHeight: 560)
-        .onReceive(SettingsWindow.route) { selection = $0 }
+        .onChange(of: query) { _, query in if !query.isEmpty { searchAnchor = nil } }
+        .onReceive(SettingsWindow.route) { section in
+            query = ""
+            searchAnchor = nil
+            selection = section
+        }
     }
 }
 
@@ -105,7 +117,7 @@ struct SettingsLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-            if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+            if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

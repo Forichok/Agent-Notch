@@ -2,7 +2,7 @@ import NotchCore
 
 extension AppSettings {
     var listFilter: ListFilter {
-        ListFilter(claude: behavior.claude, codex: behavior.codex, hiddenProjects: behavior.hiddenProjects)
+        ListFilter(claude: behavior.claude, codex: behavior.codex, glm: behavior.glm, hiddenProjects: behavior.hiddenProjects)
     }
 
     /// Rendering registers the store before a user can hide a pending request.

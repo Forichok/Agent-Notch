@@ -5,6 +5,7 @@ import NotchCore
 @MainActor
 final class CardDetailModel: ObservableObject {
     @Published private(set) var agent: Agent?
+    @Published private(set) var children: [Agent] = []
     @Published private(set) var detail: AgentDetail?
     @Published private(set) var loading = false
     @Published private(set) var context: ContextUsage?
@@ -18,9 +19,10 @@ final class CardDetailModel: ObservableObject {
     private var cache = FileReadCache<AgentDetail?>()
     private var contextCache = FileReadCache<ContextUsage?>()
 
-    func show(_ agent: Agent) {
+    func show(_ agent: Agent, children: [Agent] = []) {
         close()
         self.agent = agent
+        self.children = children
         loading = true
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
@@ -34,6 +36,7 @@ final class CardDetailModel: ObservableObject {
         generation = UUID()
         reading = false
         agent = nil
+        children = []
         detail = nil
         context = nil
         cost = nil
@@ -42,10 +45,12 @@ final class CardDetailModel: ObservableObject {
         contextCache = FileReadCache<ContextUsage?>()
     }
 
-    func update(_ agent: Agent) {
-        guard let previous = self.agent, previous.id == agent.id, previous != agent else { return }
+    func update(_ agent: Agent, children: [Agent]) {
+        guard let previous = self.agent, previous.id == agent.id else { return }
+        if self.children != children { self.children = children }
+        guard previous != agent else { return }
         if previous.logPath != agent.logPath || previous.vendor != agent.vendor || previous.parentId != agent.parentId {
-            show(agent)
+            show(agent, children: children)
         } else { self.agent = agent }
     }
 

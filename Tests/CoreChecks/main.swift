@@ -8,6 +8,7 @@ if CommandLine.arguments.contains("--lineage-child") {
 // Existing fixtures use temporary homes; ignore the developer’s real config roots.
 unsetenv("CLAUDE_CONFIG_DIR")
 unsetenv("CODEX_HOME")
+unsetenv("ZCODE_STORAGE_DIR")
 
 // Minimal XCTest stand-in: Command Line Tools ship no XCTest, and scripts/test.sh builds with plain swiftc.
 var failures = 0
@@ -44,6 +45,19 @@ func run(_ name: String, _ body: () throws -> Void) {
     do { try body() } catch { report("threw \(error)", #fileID, #line) }
 }
 
+run("day archive and replay") { WorkdayChecks().replay() }
+run("day baselines and interruptions") { WorkdayChecks().interruptions() }
+run("recognizable test commands") { WorkdayChecks().testRuns() }
+run("day project changes") { WorkdayChecks().projectMoves() }
+run("work attention readings") { WorkdayChecks().readings() }
+run("observed limit trends") { WorkdayChecks().limits() }
+run("panel attention") { PanelListingChecks().attention() }
+run("panel search") { PanelListingChecks().search() }
+run("panel queue order and hidden children") { PanelListingChecks().orderAndHidden() }
+run("panel nested requests") { PanelListingChecks().nestedRequests() }
+run("project focus and keyboard targets") { PanelListingChecks().focusAndKeyboard() }
+run("history observes transitions") { SessionHistoryChecks().transitions() }
+run("history drops invisible agents and limits entries") { SessionHistoryChecks().retention() }
 run("eggCalendar") { HouseEggChecks().calendar() }
 run("eggReplacementAndCounting") { HouseEggChecks().replacementAndCounting() }
 run("eggPhases") { HouseEggChecks().phases() }
@@ -177,6 +191,8 @@ let prompts = PromptChecks()
 run("promptsClaude") { try prompts.claude() }
 run("promptsCodex") { try prompts.codex() }
 run("promptsStartSurvivesTail") { try prompts.startSurvivesTail() }
+run("promptsBetweenHeadAndTail") { try prompts.betweenHeadAndTail() }
+run("promptsAtCut") { try prompts.promptAtCut() }
 run("promptsBounds") { try prompts.bounds() }
 run("promptsWrapped") { try prompts.wrapped() }
 run("promptsSubagent") { try prompts.subagent() }
@@ -247,6 +263,7 @@ run("finishWatcher") { finish.watcher() }
 let card = CardChecks()
 run("cardGrouping") { card.grouping() }
 run("cardVisibility") { card.visibility() }
+run("cardRelatedTabs") { card.relatedTabs() }
 run("cardPrompts") { card.prompts() }
 run("cardFormatting") { card.formatting() }
 // NOTCH-ui-usage
@@ -412,12 +429,26 @@ run("houseGrowthLegacyMissing") { try HouseGrowthLegacyChecks().missingOrEmpty()
 run("houseSnapshotBadInput") { try HouseSnapshotChecks().badInput() }
 
 let widget = WidgetPlanChecks()
+run("widget keeps all sessions in a focused project") { widget.focusKeepsEverySession() }
 run("widgetAlphabetical") { widget.projectsAreAlphabetical() }
 run("widgetFits") { widget.everythingFitsUntouched() }
 run("widgetOverflowSteps") { widget.overflowSteps() }
 run("widgetUrgentSubagent") { widget.urgentSubagentStaysWhenFolded() }
 run("widgetPendingPins") { widget.pendingRequestPins() }
 run("widgetPlurals") { widget.russianPlurals() }
+
+// glm: ZCode's sessions, hooks and the third vendor
+let glm = GLMChecks()
+run("glmReaderStates") { try glm.readerStates() }
+run("glmReaderFollowsTheRun") { try glm.readerFollowsTheRun() }
+run("glmReaderLeavesTheStoreAlone") { try glm.readerLeavesTheStoreAlone() }
+run("glmReaderReportsWhatItCannotRead") { try glm.readerReportsWhatItCannotRead() }
+run("glmScannerListsZCodeSessions") { try glm.scannerListsZCodeSessions() }
+run("glmInstallerWritesZCodeHooks") { try glm.installerWritesZCodeHooks() }
+run("glmInstallerPutsTheSwitchBack") { try glm.installerPutsTheSwitchBack() }
+run("glmInstallerLeavesAnAbsentZCodeAlone") { try glm.installerLeavesAnAbsentZCodeAlone() }
+run("glmHookEventFromZCode") { try glm.hookEventFromZCode() }
+run("glmThirdVendorEverywhere") { try glm.thirdVendorEverywhere() }
 
 print(failures == 0 ? "OK \(ran) checks" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

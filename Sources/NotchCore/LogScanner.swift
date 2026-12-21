@@ -1,7 +1,7 @@
 import Foundation
 
-/// Finds recently written Claude Code and Codex session logs under a home folder and tails them.
-/// Read-only. Overlapping polls share one pending scan; only its owner returns a snapshot.
+/// Finds recently written Claude Code and Codex session logs under a home folder and tails them, and reads ZCode's
+/// GLM session store beside them. Read-only. Overlapping polls share one pending scan; only its owner returns a snapshot.
 public final class LogScanner: @unchecked Sendable {
     private struct Tracked {
         var log: SessionLog
@@ -54,6 +54,9 @@ public final class LogScanner: @unchecked Sendable {
     private var lastRetention: Double?
     private let execRuns: () -> [ExecRun]
     private let rolloutParents: () -> [String: [String]]
+    /// ZCode keeps no logs to tail: its sessions are read whole whenever its database changes.
+    private let glm: GLMSessions
+    private var glmDirectory = ""
     /// Keep ancestry after the process exits and across log resets.
     private var threadParents: [String: [String]] = [:]
     /// Exec logs whose process was running at the last discovery.
@@ -73,15 +76,19 @@ public final class LogScanner: @unchecked Sendable {
         codexRoot = ConfigRoots.physical(ConfigRoots(home: home).logs(.codex))
         let root = ConfigRoots(home: home).logs(.codex)
         self.rolloutParents = rolloutParents ?? { Proc.rolloutParents(in: ConfigRoots.physical(root)) }
+        glm = GLMSessions(home: home)
+        glmDirectory = ConfigRoots.physical(glm.directory).path
     }
 
-    /// Roots include configured locations even when they do not exist yet.
-    public var watchRootPaths: [String] { [config.root(.claude).path, config.root(.codex).path] }
+    /// Roots include configured locations even when they do not exist yet. ZCode's is watched only once it is there.
+    public var watchRootPaths: [String] {
+        [config.root(.claude).path, config.root(.codex).path] + (glm.installed ? [glm.root.path] : [])
+    }
 
     public var watchPaths: [String] {
         // Keep logical config entries as well as independently symlinked log/status directories.
         ([config.root(.claude).path, config.root(.codex).path,
-          claudeRoot.path, claudeSessions.path, codexRoot.path] +
+          claudeRoot.path, claudeSessions.path, codexRoot.path] + (glm.exists ? [glmDirectory] : []) +
             Set(runs.map(\.log)).sorted()).sorted()
     }
 
@@ -192,7 +199,7 @@ public final class LogScanner: @unchecked Sendable {
         threadParents = threadParents.filter { threads.contains($0.key) }
         // A retained exec thread has both a rollout and a stdout stream. Keep the rollout for
         // prompts, approvals and resuming; the stream still supplies its process ancestry.
-        let logs = Dictionary(grouping: files.values, by: { "\($0.log.vendor.rawValue):\($0.log.id)" }).values.map { sources in
+        var logs = Dictionary(grouping: files.values, by: { "\($0.log.vendor.rawValue):\($0.log.id)" }).values.map { sources in
             let ordered = sources.sorted { a, b in
                 if a.isExec != b.isExec { return !a.isExec }
                 if a.log.live?.alive != b.log.live?.alive { return a.log.live?.alive == true }
@@ -220,6 +227,8 @@ public final class LogScanner: @unchecked Sendable {
             }
             return log
         }
+        // Read again on a full scan or an event under ZCode's database folder; a liveness tick keeps the last logs.
+        logs += glm.poll(now: t, window: window, changed: changed == nil || changed!.contains { contains(glmDirectory, $0) })
         var agents = logs.compactMap { $0.agent(now: t, finishedRetention: finishedRetention, project: names.name(for:)) }
         // Retention cannot remove an ancestor while one of its descendants still works.
         let byId = Dictionary(logs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -484,11 +493,13 @@ public final class LogScanner: @unchecked Sendable {
                 let end = base.distance(to: UnsafeRawPointer(newline))
                 let line = data[(data.startIndex + consumed)..<(data.startIndex + end)]
                 if let r = try? JSONSerialization.jsonObject(with: line) as? Rec {
-                    switch f.log.vendor {
-                    case .claude: ClaudeLine.apply(r, to: &f.log, isSubagent: f.isSubagent)
-                    case .codex where f.isExec: ExecLine.apply(r, to: &f.log, at: now)
-                    case .codex: CodexLine.apply(r, to: &f.log)
-                    }
+                switch f.log.vendor {
+                case .claude: ClaudeLine.apply(r, to: &f.log, isSubagent: f.isSubagent)
+                case .codex where f.isExec: ExecLine.apply(r, to: &f.log, at: now)
+                case .codex: CodexLine.apply(r, to: &f.log)
+                // No file is tailed for GLM; its sessions come from the database whole.
+                case .glm: break
+                }
                 }
                 consumed = end + 1
             }

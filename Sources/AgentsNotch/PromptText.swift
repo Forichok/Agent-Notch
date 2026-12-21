@@ -5,18 +5,30 @@ import NotchCore
 enum PromptText {
     static var menu: String { Loc.t("Insert a prompt…", "Вставить промпт…") }
     static var search: String { Loc.t("Search prompts", "Поиск промптов") }
-    static var empty: String { Loc.t("No prompts yet. Press ⌘N to add one.", "Промптов пока нет. ⌘N — добавить.") }
+    static var empty: String { Loc.t("No saved prompts", "Пока нет сохранённых промптов") }
+    static var emptyHint: String { Loc.t("Save a prompt you find yourself typing again.", "Сохраните промпт, который часто набираете вручную.") }
+    static var emptyBody: String { Loc.t("This prompt is empty.", "В этом промпте пока нет текста.") }
     static var nothingFound: String { Loc.t("Nothing found", "Ничего не нашлось") }
-    static var insert: String { Loc.t("insert", "вставить") }
-    static var copy: String { Loc.t("copy", "копировать") }
-    static var edit: String { Loc.t("edit", "изменить") }
+    static var clearSearch: String { Loc.t("Clear search", "Очистить поиск") }
+    static var switchTab: String { Loc.t("Switch tabs (Tab)", "Сменить вкладку (Tab)") }
+    static var insert: String { Loc.t("Paste", "Вставить") }
+    static func insertInto(_ app: String) -> String { Loc.t("Paste into \(app)", "Вставить в \(app)") }
+    static var copy: String { Loc.t("Copy", "Копировать") }
+    static var edit: String { Loc.t("Edit", "Изменить") }
     static var title: String { Loc.t("Prompts", "Промпты") }
-    static var details: String { Loc.t("details", "подробнее") }
-    static var close: String { Loc.t("close", "закрыть") }
+    static var details: String { Loc.t("Details", "О скилле") }
+    static var close: String { Loc.t("Close", "Закрыть") }
+    static var preview: String { Loc.t("Preview", "Предпросмотр") }
+    static var expandPreview: String { Loc.t("Expand preview", "Развернуть предпросмотр") }
+    static var collapsePreview: String { Loc.t("Collapse preview", "Свернуть предпросмотр") }
     static var copied: String { Loc.t("Copied. Press ⌘V to paste.", "Скопировано. Нажмите ⌘V, чтобы вставить.") }
     static var needsAccess: String {
-        Loc.t("To paste on its own, Agent Notch needs Accessibility access; for now it copies. Already on? After an update macOS may keep the switch on for the old build: remove Agent Notch with − and allow again.",
-              "Чтобы вставлять сам, Agent Notch нужно разрешение в «Универсальном доступе»; пока промпт копируется. Уже включено? После обновления macOS может держать переключатель для старой сборки: удалите Agent Notch кнопкой − и разрешите снова.")
+        Loc.t("Copy, then press ⌘V. Allow Accessibility to paste with ↩.",
+              "Скопируйте и нажмите ⌘V. Для вставки по ↩ разрешите универсальный доступ.")
+    }
+    static var accessHelp: String {
+        Loc.t("Already allowed? After an update, remove Agent Notch from Accessibility with −, then allow it again.",
+              "Доступ уже включён? После обновления удалите Agent Notch из «Универсального доступа» кнопкой − и разрешите доступ снова.")
     }
     static var grant: String { Loc.t("Allow…", "Разрешить…") }
     static func uses(_ n: Int) -> String { "×\(n)" }
@@ -46,6 +58,7 @@ enum PromptText {
         Loc.t("\(key) opens the picker over any app; ↩ pastes into the field that has focus.",
               "\(key) открывает выбор поверх любого приложения; ↩ вставляет в поле, где стоит курсор.")
     }
+    static var clipboard: String { Loc.t("Clipboard", "Буфер обмена") }
     static var restore: String { Loc.t("Put the clipboard back after pasting", "Возвращать буфер обмена после вставки") }
     static var restoreHelp: String { Loc.t("The prompt goes through the clipboard for a moment", "Промпт на мгновение проходит через буфер обмена") }
     static var dragHint: String { Loc.t("Drag to reorder. Most used lately go first in the picker.", "Порядок — перетаскиванием. В выборе первыми идут частые за последнее время.") }

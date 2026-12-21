@@ -4,7 +4,20 @@ import NotchCore
 struct SettingsSounds: View {
     @ObservedObject var settings: AppSettings
     @State var customizing = false
+    var searchAnchor: String?
+
     var body: some View {
+        ScrollViewReader { reader in
+            form.task(id: searchAnchor) {
+                guard let searchAnchor, let event = SoundEvent.allCases.first(where: { SoundText.label($0) == searchAnchor }) else { return }
+                customizing = true
+                await Task.yield()
+                reader.scrollTo(event, anchor: .center)
+            }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 Toggle(Loc.t("Event sounds", "Звуки событий"), isOn: $settings.sounds).toggleStyle(.switch)
@@ -35,7 +48,7 @@ struct SettingsSounds: View {
                             .font(.headline).foregroundStyle(.secondary).padding(.top, 10)
                         ForEach(SoundEvent.allCases.filter { $0.group == group }, id: \.self) { event in
                             row(event).padding(.vertical, 3)
-                                .accessibilityElement(children: .contain)
+                                .accessibilityElement(children: .contain).id(event)
                         }
                     }
                 }

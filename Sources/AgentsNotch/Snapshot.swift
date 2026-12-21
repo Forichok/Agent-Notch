@@ -158,12 +158,17 @@ enum Snapshot {
         defer { try? FileManager.default.removeItem(at: libraryDirectory) }
         let settings = AppSettings(defaults: defaults, soundLibraryDirectory: libraryDirectory)
         if ProcessInfo.processInfo.environment["AN_CONNECTION_SHOT"] == "1" {
-            let home = URL(fileURLWithPath: "/tmp/nc-" + UUID().uuidString.prefix(8))
+            // Use a private, short path for the Unix socket. Never inherit vendor directories from the shell.
+            var template = Array("/tmp/nc-XXXXXX".utf8CString)
+            guard mkdtemp(&template) != nil else { return false }
+            let home = URL(fileURLWithPath: String(cString: template), isDirectory: true)
             defer { try? FileManager.default.removeItem(at: home) }
-            let installer = HookInstaller(home: home)
+            let installer = HookInstaller(home: home, environment: [:])
             do {
                 try installer.install(.claude)
                 try installer.install(.codex)
+                // The fixture config alone makes the ZCode row visible.
+                try installer.install(.glm)
                 try FileManager.default.copyItem(at: AppActions.bundledHelper, to: installer.helper)
                 chmod(installer.helper.path, 0o755)
                 try Data((AppActions.appExecutable + "\n").utf8).write(to: installer.appPin)
@@ -174,7 +179,7 @@ enum Snapshot {
             defer { server.stop() }
             return host(SettingsConnection(settings: settings, installer: installer)
                 .formStyle(.grouped).environment(\.colorScheme, .light),
-                size: NSSize(width: 570, height: 850), to: URL(fileURLWithPath: path))
+                size: NSSize(width: 570, height: 940), to: URL(fileURLWithPath: path))
         }
         // `AN_VENDOR_PICKER=1`: the icon section alone, with the Codex menu drawn open.
         if ProcessInfo.processInfo.environment["AN_VENDOR_PICKER"] != nil {
@@ -185,8 +190,7 @@ enum Snapshot {
             let scene = ZStack(alignment: .topTrailing) {
                 Form {
                     Section(SettingsText.vendorIcons) {
-                        SettingsVendorIconRow(settings: settings, vendor: .claude)
-                        SettingsVendorIconRow(settings: settings, vendor: .codex)
+                        ForEach(Vendor.allCases, id: \.self) { SettingsVendorIconRow(settings: settings, vendor: $0) }
                         Text(SettingsText.vendorIconHelp).font(.caption).foregroundStyle(.secondary)
                     }
                 }.formStyle(.grouped)
@@ -203,6 +207,13 @@ enum Snapshot {
         }
         let prompts = promptFixture()
         let skills = skillFixture()
+        if let style = ProcessInfo.processInfo.environment["AN_ISLAND_SHOT"].flatMap(ThemeID.init(rawValue:)) {
+            settings.theme = .pixel
+            settings.islandStyle = .theme(style)
+            let view = SettingsView(searchAnchor: SettingsText.islandStyle, prompts: prompts, skills: skills)
+                .environmentObject(settings).environment(\.colorScheme, .light).environment(\.themeSnapshot, true)
+            return host(view, size: SettingsView.size, to: URL(fileURLWithPath: path))
+        }
         func shot(_ section: SettingsSection, _ url: URL, height: CGFloat = SettingsView.size.height) -> Bool {
             host(SettingsView(selection: section, prompts: prompts, skills: skills).environmentObject(settings).environment(\.colorScheme, .light),
                  size: NSSize(width: SettingsView.size.width, height: height), to: url)
@@ -300,8 +311,10 @@ enum Snapshot {
         settings.widget.enabled = true
         let url = URL(fileURLWithPath: dir, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let ask = Store(settings: settings), list = Store(settings: settings), empty = Store(settings: settings)
+        let ask = Store(settings: settings), list = Store(settings: settings), glm = Store(settings: settings),
+            empty = Store(settings: settings)
         ask.useFixture(Fixtures.agents("ask") ?? [], asks: Fixtures.asks("ask"))
+        glm.useFixture(Fixtures.agents("glm") ?? [], asks: Fixtures.asks("glm"))
         // Fixture start times are tiny numbers; give them real ones so the clocks tick.
         let started = Date().timeIntervalSince1970
         list.useFixture((Fixtures.agents("projects") ?? []).map { var a = $0; a.startedAt = started - 60 * (a.startedAt + 3) - 17; return a }, asks: [])
@@ -310,7 +323,7 @@ enum Snapshot {
         let limits = [VendorLimits(vendor: .claude, windows: [NotchCore.LimitWindow(label: Loc.t("5 h", "5 ч"), usedPercent: 42, resetsAt: now.addingTimeInterval(7_800)),
                                                             NotchCore.LimitWindow(label: Loc.t("week", "неделя"), usedPercent: 61, resetsAt: now.addingTimeInterval(300_000))], updatedAt: now),
                       VendorLimits(vendor: .codex, windows: [NotchCore.LimitWindow(label: Loc.t("5 h", "5 ч"), usedPercent: 88, resetsAt: now.addingTimeInterval(9_000))], updatedAt: now)]
-        for store in [ask, list, empty] { store.usage.useFixture(limits: limits, spend: [], contexts: [:], costs: [:], now: now) }
+        for store in [ask, list, glm, empty] { store.usage.useFixture(limits: limits, spend: [], contexts: [:], costs: [:], now: now) }
         func widget(_ store: Store) -> some View {
             DesktopWidgetView(store: store, model: WidgetModel()).environmentObject(store.usage)
         }
@@ -318,7 +331,7 @@ enum Snapshot {
         for id in ThemeID.allCases {
             settings.widget.style = id
             settings.widget.size = .medium
-            let scene = HStack(alignment: .top, spacing: 24) { widget(ask); widget(list); widget(empty) }
+            let scene = HStack(alignment: .top, spacing: 24) { widget(ask); widget(list); widget(glm); widget(empty) }
                 .padding(28).background(ThemeWallpaper())
                 .environmentObject(settings).environment(\.themeSnapshot, true)
             ok = host(scene, to: url.appendingPathComponent("widget-\(id.rawValue).png")) && ok
@@ -374,13 +387,25 @@ enum Snapshot {
         let view: NSView
         if let size { view = NSHostingView(rootView: scene.frame(width: size.width, height: size.height)) }
         else { view = NSHostingView(rootView: scene) }
-        let size = size ?? view.fittingSize
-        view.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let initialSize = size ?? view.fittingSize
+        view.frame = NSRect(origin: .zero, size: initialSize)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: initialSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        // A batch reuses the same settings. Detach each tree before the next theme or size
+        // change, so offscreen windows cannot all try to resize in the same display cycle.
+        window.isReleasedWhenClosed = false
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        // Scrollable widget rows publish their height after the first layout pass.
+        if size == nil, view.fittingSize != view.bounds.size {
+            window.setContentSize(view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+        }
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
@@ -497,7 +522,7 @@ private struct ThemeMarksGrid: View {
                 let theme = Theme.of(id)
                 HStack(spacing: 14) {
                     Text(SettingsText.theme(id)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.text).frame(width: 110, alignment: .leading)
-                    ForEach([Vendor.claude, .codex], id: \.rawValue) { vendor in
+                    ForEach(Vendor.allCases, id: \.rawValue) { vendor in
                         ForEach([false, true], id: \.self) { light in
                             HStack(spacing: 10) {
                                 ForEach(states, id: \.rawValue) { state in

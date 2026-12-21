@@ -1,6 +1,90 @@
 import SwiftUI
 import NotchCore
 
+private struct WidgetFlapDigits: View {
+    let value: String
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(value.enumerated()), id: \.offset) { _, digit in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.07, green: 0.07, blue: 0.11))
+                    Text(String(digit)).font(.system(size: scale * 0.7, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color(red: 1, green: 0.84, blue: 0.4))
+                    Rectangle().fill(Color.black.opacity(0.6)).frame(height: 1)
+                }
+                .frame(width: scale * 0.6, height: scale * 0.85)
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+            }
+        }
+    }
+}
+
+struct WidgetPanoramaReadout: View {
+    let live: Int
+    let projects: Int
+    let focused: String?
+    let showAll: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                switch theme.id {
+                case .midnight:
+                    WidgetFlapDigits(value: String(format: "%02d", live), scale: 34)
+                case .pixel:
+                    Text("×\(live)").font(.system(size: 24, weight: .black, design: .monospaced))
+                        .foregroundStyle(Ink.accent)
+                default:
+                    Text("\(live)").font(.system(size: 27, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(Ink.strong)
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                if let focused {
+                    Text(focused).foregroundStyle(Ink.strong)
+                        .font(.system(size: 12, weight: .semibold, design: theme.design))
+                        .truncationMode(.middle)
+                }
+                Text(live == 0 ? WidgetText.idle : WidgetText.active(live))
+                    .textCase(theme.id == .terminal ? nil : .uppercase)
+                    .font(.system(size: focused == nil ? 11.5 : 10, weight: .semibold,
+                                  design: theme.id == .terminal ? .default : .monospaced))
+                    .foregroundStyle(focused == nil ? Ink.strong : Ink.secondary)
+                    .minimumScaleFactor(0.85)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 2)
+            if focused != nil {
+                Button(action: showAll) {
+                    Label(Loc.t("All projects", "Все проекты"), systemImage: "chevron.backward")
+                        .labelStyle(.titleAndIcon)
+                        .font(.system(size: 10.5, weight: .medium, design: theme.design))
+                        .foregroundStyle(Ink.accent)
+                        .padding(.horizontal, 7).frame(height: 24)
+                        .background(RoundedRectangle(cornerRadius: theme.id == .pixel ? 0 : 6).fill(Ink.option))
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            } else if projects > 0 {
+                HStack(spacing: 5) {
+                    Image(systemName: "folder")
+                    Text("\(projects)").monospacedDigit()
+                }
+                .foregroundStyle(Ink.secondary)
+                .font(.system(size: 12, weight: .medium, design: theme.design))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Loc.t("Projects", "Проекты"))
+                .accessibilityValue(Text("\(projects)"))
+                .help(Loc.t("Choose a building to see its project", "Нажмите на дом, чтобы открыть проект"))
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
 /// The widget's top: the number of running agents, big, and what needs the user. Each theme dresses it its own way.
 struct WidgetHero: View {
     let live: Int
@@ -10,7 +94,10 @@ struct WidgetHero: View {
     @Environment(\.theme) private var theme
 
     private var numberSize: CGFloat { size == .small ? 44 : 60 }
-    private var title: String { live == 0 ? WidgetText.idle : WidgetText.working(live) }
+    private var title: String {
+        if live == 0 { return WidgetText.idle }
+        return waiting + errors > 0 ? WidgetText.active(live) : WidgetText.working(live)
+    }
 
     var body: some View {
         Group {
@@ -26,9 +113,57 @@ struct WidgetHero: View {
             case .brutal: brutal
             case .pixel: party
             case .ducks: pond
+            case .aurora, .kintsugi, .reef, .risograph, .cassette, .sakura, .observatory, .metro, .cathedral, .matcha:
+                illustrated
             }
         }
         .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 8)
+    }
+
+    private var illustrated: some View {
+        HStack(spacing: size == .small ? 10 : 14) {
+            illustratedCount
+                .accessibilityLabel(Text("\(live)"))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(theme.headingUppercase ? title.uppercased() : title)
+                    .font(.system(size: size == .small ? 14 : 18, weight: .semibold, design: theme.design))
+                    .foregroundStyle(Ink.strong).lineLimit(2).minimumScaleFactor(0.75)
+                states(font: .system(size: size == .small ? 10.5 : 12))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var illustratedCount: some View {
+        let count = Text("\(live)").monospacedDigit().lineLimit(1).fixedSize()
+        switch theme.id {
+        case .risograph:
+            count.font(.system(size: numberSize, weight: .black))
+                .foregroundStyle(Ink.accent)
+                .shadow(color: theme.color(.waiting), radius: 0, x: -2.5, y: 1.5)
+        case .cassette:
+            count.font(.system(size: numberSize * 0.66, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Ink.strong)
+                .padding(.horizontal, 7).padding(.vertical, 1)
+                .background(Ink.inset, in: RoundedRectangle(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Ink.accent, lineWidth: 1) }
+        case .metro:
+            count.font(.system(size: numberSize * 0.66, weight: .bold, design: .rounded))
+                .foregroundStyle(Ink.primaryText)
+                .padding(.horizontal, 10)
+                .frame(minWidth: numberSize, minHeight: numberSize)
+                .background(Ink.primary, in: Capsule())
+        case .kintsugi, .sakura, .cathedral:
+            count.font(.system(size: numberSize, weight: .medium, design: .serif))
+                .foregroundStyle(Ink.accent)
+        case .observatory:
+            count.font(.system(size: numberSize * 0.85, weight: .light, design: .monospaced))
+                .foregroundStyle(Ink.strong)
+        default:
+            count.font(.system(size: numberSize * 0.92, weight: .semibold, design: theme.design))
+                .foregroundStyle(LinearGradient(colors: theme.primaryGradient ?? [theme.color(.strong), theme.color(.accent)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
     }
 
     /// "1 ждёт ответа · 1 ошибка" with the state colours; nothing when all is calm.
@@ -87,18 +222,7 @@ struct WidgetHero: View {
     /// A departures board: the count on split-flap tiles.
     private var flaps: some View {
         HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 3) {
-                ForEach(Array(String(format: "%02d", min(live, 99)).enumerated()), id: \.offset) { _, digit in
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.07, green: 0.07, blue: 0.11))
-                        Text(String(digit)).font(.system(size: numberSize * 0.7, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color(red: 1, green: 0.84, blue: 0.4))
-                        Rectangle().fill(Color.black.opacity(0.6)).frame(height: 1)
-                    }
-                    .frame(width: numberSize * 0.6, height: numberSize * 0.85)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-                }
-            }
+            WidgetFlapDigits(value: String(format: "%02d", min(live, 99)), scale: numberSize)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.uppercased()).font(.system(size: 13, weight: .semibold, design: .monospaced)).tracking(1)
                     .foregroundStyle(Ink.strong).lineLimit(2).minimumScaleFactor(0.7)
@@ -338,7 +462,7 @@ struct WidgetLimits: View {
 
     @ViewBuilder private func meter(_ item: Item) -> some View {
         switch theme.id {
-        case .terminal, .phosphor, .wasteland, .pixel, .console, .midnight:
+        case .terminal, .phosphor, .wasteland, .pixel, .console, .midnight, .cassette:
             // Segments: block characters in a terminal, cells on an LCD, flaps on a board, hit points in a game.
             let count = theme.id == .pixel ? 10 : theme.id == .midnight ? 16 : theme.id == .console ? 12 : 8
             let lit = Int((item.percent / 100 * Double(count)).rounded())
@@ -349,7 +473,7 @@ struct WidgetLimits: View {
                         .clipShape(RoundedRectangle(cornerRadius: theme.id == .terminal || theme.id == .midnight ? 2 : 0))
                 }
             }
-        case .paper, .blueprint:
+        case .paper, .blueprint, .metro, .risograph:
             // A ruler with ticks at every quarter.
             GeometryReader { g in
                 ZStack(alignment: .leading) {

@@ -51,11 +51,12 @@ public struct InstalledSkill: Identifiable, Equatable, Sendable {
         self.modified = modified
     }
 
-    /// What you type to call it: `/name` or `/plugin:name` in Claude Code, `$name` in Codex.
+    /// What you type to call it: `/name` or `/plugin:name` in Claude Code, `$name` in Codex, `/name` in ZCode.
     public var invocation: String {
         switch vendor {
         case .claude: "/" + (plugin.map { $0 + ":" } ?? "") + name
         case .codex: "$" + name
+        case .glm: "/" + (plugin.map { $0 + ":" } ?? "") + name
         }
     }
 

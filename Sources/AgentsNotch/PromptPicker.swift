@@ -4,13 +4,35 @@ import NotchCore
 
 @MainActor
 final class PromptPickerModel: ObservableObject {
-    enum Mode: Hashable { case prompts, skills }
-    @Published var mode: Mode = .prompts { didSet { if mode != oldValue { selected = 0 } } }
-    @Published var query = "" { didSet { if query != oldValue { selected = 0 } } }
+    enum Mode: CaseIterable { case prompts, skills }
+    @Published var mode: Mode = .prompts { didSet { if mode != oldValue { resetSelection() } } }
+    @Published var query = "" { didSet { if query != oldValue { resetSelection() } } }
     @Published var selected = 0
     @Published var trusted = AXIsProcessTrusted()
+    @Published var previewExpanded = false
     /// The agent whose app is in front: its skills go first among equally used ones.
     var prefer: Vendor?
+    var targetName: String?
+    private(set) var selectedByPointer = false
+    private var selectedID: PickerItem.ID?
+
+    func resetSelection() {
+        selectedByPointer = false
+        selectedID = nil
+        selected = 0
+    }
+
+    func selection(in items: [PickerItem]) -> Int {
+        if let selectedID, let index = items.firstIndex(where: { $0.id == selectedID }) { return index }
+        return min(selected, max(items.count - 1, 0))
+    }
+
+    func select(_ index: Int, in items: [PickerItem], byPointer: Bool = false) {
+        guard items.indices.contains(index) else { return }
+        selectedByPointer = byPointer
+        selectedID = items[index].id
+        selected = index
+    }
 }
 
 /// One row of the picker: a saved prompt, or a skill whose call gets pasted.
@@ -23,30 +45,32 @@ struct PickerItem: Identifiable {
         switch kind { case .prompt(let p): p.id.uuidString; case .skill(let s): s.id }
     }
     var title: String {
-        switch kind { case .prompt(let p): p.label; case .skill(let s): s.name }
+        switch kind { case .prompt(let p): p.label; case .skill(let s): s.invocation }
     }
     var subtitle: String {
         switch kind {
-        case .prompt(let p): p.text.replacingOccurrences(of: "\n", with: " ")
-        case .skill(let s): s.invocation + (s.description.isEmpty ? "" : " — " + s.description)
+        case .prompt(let p): p.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        case .skill(let s): s.description
         }
     }
     var vendor: Vendor? {
         if case .skill(let s) = kind { return s.vendor }
         return nil
     }
-    var dimmed: Bool {
+    var isDisabledSkill: Bool {
         if case .skill(let s) = kind { return s.enabled == false }
         return false
+    }
+    var previewText: String {
+        switch kind {
+        case .prompt(let prompt): return prompt.text
+        case .skill(let skill): return skill.description.isEmpty ? skill.invocation : skill.description
+        }
     }
     /// What lands in the field: the prompt itself, or the call with a space for arguments.
     var text: String {
         switch kind { case .prompt(let p): p.text; case .skill(let s): s.invocation + " " }
     }
-    var help: String {
-        switch kind { case .prompt(let p): p.text; case .skill(let s): s.description }
-    }
-
     @MainActor
     static func list(_ model: PromptPickerModel, prompts: PromptStore, skills: SkillStore) -> [PickerItem] {
         switch model.mode {
@@ -54,7 +78,17 @@ struct PickerItem: Identifiable {
             let counts = Dictionary(uniqueKeysWithValues: prompts.vault.stats().map { ($0.snippet.id, $0.total) })
             return prompts.vault.ranked(query: model.query).map { PickerItem(kind: .prompt($0), uses: counts[$0.id] ?? 0) }
         case .skills:
-            return skills.skills.ranked(query: model.query, uses: { skills.use(of: $0).count }, prefer: model.prefer)
+            let words = model.query.split(whereSeparator: \.isWhitespace)
+            let catalog: [InstalledSkill]
+            switch words.first?.first {
+            case "$": catalog = skills.skills.filter { $0.vendor == .codex }
+            case "/": catalog = skills.skills.filter { $0.vendor != .codex }
+            default: catalog = skills.skills
+            }
+            let query = words.map { word in
+                word.trimmingPrefix { $0 == "/" || $0 == "$" }.replacingOccurrences(of: ":", with: " ")
+            }.joined(separator: " ")
+            return catalog.ranked(query: query, uses: { skills.use(of: $0).count }, prefer: model.prefer)
                 .map { PickerItem(kind: .skill($0), uses: skills.use(of: $0).count) }
         }
     }
@@ -65,7 +99,7 @@ struct PickerItem: Identifiable {
 /// so the frontmost app keeps its text cursor.
 @MainActor
 final class PromptPicker {
-    static let width: CGFloat = 460
+    static let width: CGFloat = 484
     private let store: PromptStore
     private let skills: SkillStore
     private let settings: AppSettings
@@ -93,6 +127,7 @@ final class PromptPicker {
     }
 
     var isVisible: Bool { panel.isVisible }
+    var onClose: () -> Void = {}
     func toggle() { panel.isVisible ? close() : show() }
 
     func show() {
@@ -100,9 +135,11 @@ final class PromptPicker {
         let front = NSWorkspace.shared.frontmostApplication
         target = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         model.query = ""
-        model.selected = 0
+        model.resetSelection()
+        model.previewExpanded = false
         model.trusted = AXIsProcessTrusted()
         model.prefer = Self.vendor(of: target)
+        model.targetName = target?.localizedName
         // Keeps the list fresh for the skills tab; cheap after the first scan.
         skills.refresh()
         // A fresh view each time, so the search field takes focus again. The mode stays as it was left.
@@ -110,6 +147,9 @@ final class PromptPicker {
             store: store, skills: skills, model: model, theme: settings.currentTheme,
             onHeight: { [weak self] h in self?.resize(h) },
             choose: { [weak self] s, paste in self?.choose(s, paste: paste) },
+            edit: { [weak self] item in self?.edit(item) },
+            add: { [weak self] in self?.addPrompt() },
+            dismiss: { [weak self] in self?.close() },
             grant: { [weak self] in
                 self?.close()
                 AppActions.shared.askAccessibility()
@@ -120,7 +160,8 @@ final class PromptPicker {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let window = event.windowNumber, code = event.keyCode, flags = event.modifierFlags
             let handled = MainActor.assumeIsolated {
-                guard let self, window == self.panel.windowNumber else { return false }
+                guard let self, window == self.panel.windowNumber,
+                      (self.panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
                 return self.handle(code, flags)
             }
             return handled ? nil : event
@@ -147,6 +188,7 @@ final class PromptPicker {
     func close() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        onClose()
         panel.contentView = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
@@ -164,38 +206,57 @@ final class PromptPicker {
         let id = app?.bundleIdentifier?.lowercased() ?? ""
         if id.contains("anthropic") { return .claude }
         if id.contains("openai") { return .codex }
+        if id == "dev.zcode.app" { return .glm }
         return nil
     }
 
     private func handle(_ keyCode: UInt16, _ flags: NSEvent.ModifierFlags) -> Bool {
         let mods = flags.intersection([.command, .control, .option, .shift])
-        let items = results
         switch (keyCode, mods) {
         case (53, _): close()
         case (48, []), (48, .shift): model.mode = model.mode == .prompts ? .skills : .prompts
-        case (125, []), (45, .control): if !items.isEmpty { model.selected = min(model.selected + 1, items.count - 1) }
-        case (126, []), (35, .control): model.selected = max(model.selected - 1, 0)
-        case (36, []), (76, []): if items.indices.contains(model.selected) { choose(items[model.selected], paste: true) }
-        case (36, .command), (76, .command): if items.indices.contains(model.selected) { choose(items[model.selected], paste: false) }
-        case (45, .command):
-            close()
-            store.add(text: model.query)
-            SettingsWindow.shared.open(.vault)
-        case (14, .command), (43, .command):
-            if items.indices.contains(model.selected) {
-                switch items[model.selected].kind {
-                case .prompt(let p): store.editing = p.id
-                case .skill(let s): skills.selected = s.id
-                }
-            }
-            store.tab = model.mode == .skills ? .skills : .library
-            close()
-            SettingsWindow.shared.open(.vault)
+        case (125, []), (45, .control): moveSelection(1)
+        case (126, []), (35, .control): moveSelection(-1)
+        case (36, []), (76, []): if let item = selectedItem { choose(item, paste: true) }
+        case (36, .command), (76, .command): if let item = selectedItem { choose(item, paste: false) }
+        case (45, .command): addPrompt()
+        case (14, .command), (43, .command): edit(selectedItem)
+        case (35, .command): if selectedItem != nil { model.previewExpanded.toggle() }
         default:
             guard mods == .command, let n = Self.digits[keyCode] else { return false }
+            let items = results
             if items.indices.contains(n - 1) { choose(items[n - 1], paste: true) }
         }
         return true
+    }
+
+    private var selectedItem: PickerItem? {
+        let items = results
+        return items.isEmpty ? nil : items[model.selection(in: items)]
+    }
+
+    private func moveSelection(_ step: Int) {
+        let items = results
+        guard !items.isEmpty else { return }
+        model.select(max(0, min(model.selection(in: items) + step, items.count - 1)), in: items)
+    }
+
+    private func addPrompt() {
+        close()
+        store.tab = .library
+        store.add(text: model.query)
+        SettingsWindow.shared.open(.vault)
+    }
+
+    private func edit(_ item: PickerItem?) {
+        switch item?.kind {
+        case .prompt(let prompt): store.editing = prompt.id
+        case .skill(let skill): skills.selected = skill.id
+        case nil: break
+        }
+        store.tab = model.mode == .skills ? .skills : .library
+        close()
+        SettingsWindow.shared.open(.vault)
     }
 
     /// ⌘1…⌘9 by physical key, so they work in any input language.
@@ -287,135 +348,384 @@ struct PromptPickerView: View {
     var theme: Theme = .terminal
     var onHeight: (CGFloat) -> Void = { _ in }
     var choose: (PickerItem, Bool) -> Void = { _, _ in }
+    var edit: (PickerItem?) -> Void = { _ in }
+    var add: () -> Void = {}
+    var dismiss: () -> Void = {}
     var grant: () -> Void = {}
     @FocusState private var focused: Bool
 
-    static let rowHeight: CGFloat = 44
-    static let visibleRows = 7
+    private static let rowHeight: CGFloat = 41
+    private static let visibleRows = 7
+    private let inset: CGFloat = 14
 
     var body: some View {
         let items = PickerItem.list(model, prompts: store, skills: skills)
-        let selected = min(model.selected, max(items.count - 1, 0))
-        let skillMode = model.mode == .skills
+        let selection = model.selection(in: items)
+        let item = items.isEmpty ? nil : items[selection]
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: skillMode ? "wand.and.stars" : "text.quote").font(.system(size: 15, weight: .semibold)).foregroundStyle(dim)
-                    .frame(width: 18)
-                TextField(skillMode ? SkillText.search : PromptText.search, text: $model.query)
-                    .textFieldStyle(.plain).font(.system(size: 16)).focused($focused)
-                tabs
-            }
-            .padding(.horizontal, 14).frame(height: 46)
-            Rectangle().fill(Ink.rule).frame(height: 0.5)
-            if items.isEmpty {
-                Text(empty).foregroundStyle(dim).frame(maxWidth: .infinity).padding(.vertical, 18)
+            header
+            if let item {
+                results(items, selection: selection)
+                preview(item)
+                if !model.trusted { accessNote }
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { i, s in
-                                row(s, index: i, on: i == selected).id(s.id)
-                            }
-                        }
-                        .padding(6)
-                    }
-                    .scrollIndicators(items.count > Self.visibleRows ? .automatic : .never)
-                    .frame(height: CGFloat(min(items.count, Self.visibleRows)) * Self.rowHeight + 12)
-                    .onChange(of: model.selected) { _, i in
-                        if items.indices.contains(i) { proxy.scrollTo(items[i].id) }
-                    }
-                }
+                emptyState
             }
-            if !model.trusted {
-                HStack(spacing: 8) {
-                    Image(systemName: "hand.raised.fill").foregroundStyle(Ink.waiting)
-                    Text(PromptText.needsAccess).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button(PromptText.grant, action: grant).controlSize(.small)
-                }
-                .font(.system(size: 11)).padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Ink.waitingBg)
-            }
-            Rectangle().fill(Ink.rule).frame(height: 0.5)
-            HStack(spacing: 14) {
-                hint("⇥", (skillMode ? PromptText.title : SkillText.tab).lowercased())
-                hint("↩", PromptText.insert)
-                hint("⌘↩", PromptText.copy)
-                hint("⌘E", skillMode ? PromptText.details : PromptText.edit)
-                Spacer(minLength: 0)
-                hint("esc", PromptText.close)
-            }
-            .padding(.horizontal, 14).frame(height: 28)
+            footer(item)
         }
+        .padding(.horizontal, inset)
         .frame(width: PromptPicker.width)
-        // The list's theme: same surface, rim, inks and face.
         .themeSurface(theme)
         .themed(theme)
         .font(.system(size: 12, design: theme.design))
-        .foregroundStyle(theme.id == .terminal ? AnyShapeStyle(.primary) : AnyShapeStyle(Ink.text))
+        .foregroundStyle(Ink.text)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { g in Color.clear.preference(key: PickerHeightKey.self, value: g.size.height) })
-        .onPreferenceChange(PickerHeightKey.self) { h in onHeight(h) }
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: PickerHeightKey.self, value: geometry.size.height)
+        })
+        .onPreferenceChange(PickerHeightKey.self) { onHeight($0) }
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
 
-    private var empty: String {
-        switch model.mode {
-        case .prompts: store.vault.snippets.isEmpty ? PromptText.empty : PromptText.nothingFound
-        case .skills: skills.skills.isEmpty ? (skills.scanning ? SkillText.scanning : SkillText.none) : PromptText.nothingFound
-        }
+    private var skillMode: Bool { model.mode == .skills }
+    private var controlShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: min(theme.pillRadius, 12), style: theme.cornerStyle)
+    }
+    private var rowShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: theme.id == .terminal ? 8 : theme.rowRadius, style: theme.cornerStyle)
+    }
+    private var divider: some View {
+        Rectangle().fill(Ink.rule).frame(height: 0.5).accessibilityHidden(true)
     }
 
-    /// «Prompts | Skills» on the right of the search field; ⇥ flips it too.
-    private var tabs: some View {
-        HStack(spacing: 2) {
-            ForEach([(PromptPickerModel.Mode.prompts, PromptText.title), (.skills, SkillText.tab)], id: \.0) { mode, title in
-                Text(title).font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(model.mode == mode ? Ink.primaryText : dim)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(model.mode == mode ? AnyShapeStyle(Ink.primary) : AnyShapeStyle(Color.clear)))
-                    .contentShape(Capsule())
-                    .onTapGesture { model.mode = mode; focused = true }
-            }
-        }
-        .padding(2)
-        .background(Capsule().fill(Ink.pill))
-    }
-
-    private func row(_ s: PickerItem, index: Int, on: Bool) -> some View {
+    private var header: some View {
         HStack(spacing: 10) {
-            if let vendor = s.vendor {
-                if let icon = AppIconCache.image(vendor, dark: theme.scheme == .dark) { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                else { Text(vendor == .claude ? "C" : "X").font(.system(size: 11, weight: .bold)).frame(width: 18) }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(s.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    .foregroundStyle(on ? AnyShapeStyle(Ink.primaryText) : AnyShapeStyle(Ink.strong))
-                Text(s.subtitle).foregroundStyle(on ? Ink.primaryText : dim).lineLimit(1)
-            }
-            .opacity(s.dimmed ? 0.5 : 1)
-            Spacer(minLength: 6)
-            if s.uses > 0 { Text(PromptText.uses(s.uses)).font(.system(size: 11, design: .rounded)).foregroundStyle(on ? Ink.primaryText : dim) }
-            if index < 9 {
-                Text("⌘\(index + 1)").font(.system(size: 11, design: .rounded)).foregroundStyle(on ? Ink.primaryText : dim)
-                    .frame(width: 26, alignment: .trailing)
+            searchField
+            tabs
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var searchField: some View {
+        let placeholder = skillMode ? SkillText.search : PromptText.search
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Ink.secondary)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $model.query,
+                      prompt: Text(placeholder).foregroundColor(theme.color(.secondary)))
+                .textFieldStyle(.plain)
+                .font(.system(size: 15, design: theme.design))
+                .foregroundStyle(Ink.strong)
+                .focused($focused)
+            if !model.query.isEmpty {
+                Button(action: clearSearch) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .frame(width: 20, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Ink.secondary)
+                .help(PromptText.clearSearch)
+                .accessibilityLabel(PromptText.clearSearch)
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: Self.rowHeight)
-        .background(RoundedRectangle(cornerRadius: max(theme.rowRadius, 4), style: theme.cornerStyle)
-            .fill(on ? AnyShapeStyle(Ink.primary) : AnyShapeStyle(Color.clear)))
-        .contentShape(Rectangle())
-        .onHover { inside in if inside { model.selected = index } }
-        .onTapGesture { choose(s, true) }
-        .help(s.help)
+        .frame(height: 36)
+        .background(controlShape.fill(Ink.inset))
+        .overlay(controlShape.strokeBorder(Ink.rule, lineWidth: 0.5).allowsHitTesting(false))
     }
 
-    private func hint(_ key: String, _ text: String?) -> some View {
-        HStack(spacing: 4) {
-            Text(key).font(.system(size: 10.5, weight: .semibold, design: .rounded)).foregroundStyle(Ink.secondary)
-            if let text { Text(text).font(.system(size: 10.5)).foregroundStyle(dim) }
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            ForEach(PromptPickerModel.Mode.allCases, id: \.self) { mode in
+                let active = model.mode == mode
+                Button {
+                    model.mode = mode
+                    focused = true
+                } label: {
+                    Text(mode == .prompts ? PromptText.title : SkillText.tab)
+                        .font(.system(size: 11.5, weight: .semibold, design: theme.design))
+                        .foregroundStyle(active ? Ink.strong : Ink.secondary)
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
+                        .background(controlShape.fill(theme.color(.primary).opacity(active ? 0.12 : 0)))
+                        .overlay(controlShape.strokeBorder(active ? Ink.primary : Ink.rule, lineWidth: active ? 0.75 : 0).allowsHitTesting(false))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(PromptText.switchTab)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+            keycap("⇥", filled: false)
+                .padding(.trailing, 3)
+                .help(PromptText.switchTab)
         }
-        .lineLimit(1).fixedSize()
+        .padding(3)
+        .background(controlShape.fill(Ink.inset))
+        .overlay(controlShape.strokeBorder(Ink.rule, lineWidth: 0.5).allowsHitTesting(false))
+    }
+
+    private func clearSearch() {
+        model.query = ""
+        focused = true
+    }
+
+    private func results(_ items: [PickerItem], selection: Int) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        row(item, index: index, selected: index == selection)
+                            .id(item.id)
+                            .onHover { inside in
+                                if inside, index != model.selection(in: items) {
+                                    model.select(index, in: items, byPointer: true)
+                                }
+                            }
+                    }
+                }
+            }
+            .scrollIndicators(items.count > Self.visibleRows ? .automatic : .never)
+            .frame(height: CGFloat(min(items.count, Self.visibleRows)) * Self.rowHeight)
+            .onChange(of: items[selection].id) { _, id in
+                if !model.selectedByPointer { proxy.scrollTo(id) }
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func row(_ item: PickerItem, index: Int, selected: Bool) -> some View {
+        Button {
+            choose(item, true)
+        } label: {
+            HStack(spacing: 8) {
+                if let vendor = item.vendor {
+                    vendorIcon(vendor)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 12.5, weight: .semibold, design: item.vendor == nil ? theme.design : .monospaced))
+                        .foregroundStyle(Ink.strong)
+                        .lineLimit(1)
+                    let subtitle = item.isDisabledSkill ? SkillText.off : item.subtitle
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 11.5, design: theme.design))
+                            .foregroundStyle(item.isDisabledSkill ? Ink.waiting : Ink.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if item.uses > 0 {
+                    Text(PromptText.uses(item.uses))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Ink.secondary)
+                        .accessibilityHidden(true)
+                }
+                if index < 9 {
+                    keycap("⌘\(index + 1)", selected: selected).frame(width: 27)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: Self.rowHeight)
+            .background(rowShape.fill(selected ? AnyShapeStyle(theme.color(.primary).opacity(0.12)) : AnyShapeStyle(.clear)))
+            .overlay(rowShape.strokeBorder(theme.color(.primary).opacity(selected ? 0.45 : 0), lineWidth: 0.75).allowsHitTesting(false))
+            .overlay(alignment: .leading) {
+                if selected {
+                    Rectangle().fill(Ink.primary).frame(width: 2, height: 14).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.trusted ? PromptText.insert : PromptText.copy)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: Text(PromptText.copy)) { choose(item, false) }
+    }
+
+    @ViewBuilder private func vendorIcon(_ vendor: Vendor) -> some View {
+        if let icon = AppIconCache.image(vendor, dark: theme.scheme == .dark) {
+            Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+                .accessibilityLabel(SkillText.vendor(vendor))
+        } else {
+            Text(VendorMark.letter(vendor))
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(Ink.secondary)
+                .frame(width: 18, height: 18)
+                .background(controlShape.fill(Ink.option))
+                .accessibilityLabel(SkillText.vendor(vendor))
+        }
+    }
+
+    private func preview(_ item: PickerItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button {
+                    model.previewExpanded.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: model.previewExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8, weight: .semibold))
+                        Text(PromptText.preview)
+                            .font(.system(size: 11, weight: .semibold, design: theme.design))
+                        keycap("⌘P", filled: false)
+                    }
+                    .foregroundStyle(Ink.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(model.previewExpanded ? PromptText.collapsePreview : PromptText.expandPreview) (⌘P)")
+                .accessibilityLabel(model.previewExpanded ? PromptText.collapsePreview : PromptText.expandPreview)
+                Spacer()
+                if let vendor = item.vendor {
+                    Text(SkillText.vendor(vendor))
+                        .font(.system(size: 11, design: theme.design))
+                        .foregroundStyle(Ink.secondary)
+                }
+            }
+            if model.previewExpanded {
+                ScrollView {
+                    previewText(item)
+                        .textSelection(.enabled)
+                        .padding(.trailing, 8)
+                }
+                .frame(height: 106)
+                .id(item.id)
+            } else {
+                previewText(item).lineLimit(2, reservesSpace: true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(controlShape.fill(Ink.inset))
+        .overlay(controlShape.strokeBorder(Ink.rule, lineWidth: 0.5).allowsHitTesting(false))
+        .padding(.bottom, 8)
+    }
+
+    private func previewText(_ item: PickerItem) -> some View {
+        Text(item.previewText.isEmpty ? PromptText.emptyBody : item.previewText)
+            .font(.system(size: 11.5, design: theme.design))
+            .foregroundStyle(item.previewText.isEmpty ? Ink.secondary : Ink.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var emptyState: some View {
+        let noPrompts = !skillMode && store.vault.snippets.isEmpty
+        let noSkills = skillMode && skills.skills.isEmpty
+        let scanning = noSkills && skills.scanning
+        return VStack(spacing: 7) {
+            if scanning {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: noPrompts ? "text.quote" : noSkills ? "wand.and.stars" : "magnifyingglass")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(Ink.secondary)
+                    .accessibilityHidden(true)
+            }
+            Text(scanning ? SkillText.scanning : noSkills ? SkillText.noneHere : noPrompts ? PromptText.empty : PromptText.nothingFound)
+                .font(.system(size: 13, weight: .semibold, design: theme.design))
+                .foregroundStyle(Ink.strong)
+            if noPrompts || (noSkills && !scanning) {
+                Text(noPrompts ? PromptText.emptyHint : SkillText.none)
+                    .foregroundStyle(Ink.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+            }
+            if noPrompts {
+                actionButton(PromptText.add, key: "⌘N", primary: true, action: add)
+            } else if !model.query.isEmpty, !scanning {
+                actionButton(PromptText.clearSearch, action: clearSearch)
+            }
+        }
+        .padding(.vertical, 22)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var accessNote: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised")
+                .foregroundStyle(Ink.waiting)
+                .accessibilityHidden(true)
+            Text(PromptText.needsAccess)
+                .foregroundStyle(Ink.text)
+                .font(.system(size: 11, design: theme.design))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            actionButton(PromptText.grant, action: grant)
+                .help(PromptText.accessHelp)
+        }
+        .padding(8)
+        .background(controlShape.fill(Ink.waitingBg))
+        .padding(.bottom, 8)
+    }
+
+    private func footer(_ item: PickerItem?) -> some View {
+        VStack(spacing: 0) {
+            divider
+            HStack(spacing: 7) {
+                actionButton(PromptText.close, key: "Esc", keyOnly: true, action: dismiss)
+                if let item {
+                    actionButton(skillMode ? PromptText.details : PromptText.edit, key: "⌘E") { edit(item) }
+                    if !skillMode {
+                        actionButton(PromptText.add, icon: "plus", action: add)
+                            .help("\(PromptText.add) (⌘N)")
+                    }
+                    Spacer(minLength: 0)
+                    actionButton(PromptText.copy, key: model.trusted ? "⌘↩" : "↩", primary: !model.trusted) {
+                        choose(item, false)
+                    }
+                    if model.trusted {
+                        actionButton(PromptText.insert, key: "↩", primary: true) { choose(item, true) }
+                            .help(model.targetName.map(PromptText.insertInto) ?? PromptText.insert)
+                    }
+                } else {
+                    Spacer()
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+        }
+    }
+
+    private func actionButton(_ title: String, key: String? = nil, icon: String? = nil, primary: Bool = false,
+                              keyOnly: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon {
+                    Image(systemName: icon).font(.system(size: 11.5, weight: .semibold)).frame(width: 12)
+                } else if !keyOnly {
+                    Text(title).font(.system(size: 11.5, weight: .semibold, design: theme.design))
+                }
+                if let key {
+                    Text(key).font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .opacity(primary ? 0.85 : 1)
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(primary && theme.id == .synthwave ? AnyShapeStyle(Color.black) : AnyShapeStyle(primary ? Ink.primaryText : Ink.text))
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(controlShape.fill(primary ? Ink.primary : Ink.option))
+            .overlay(controlShape.strokeBorder(primary ? Ink.primary : Ink.rule, lineWidth: 0.5).allowsHitTesting(false))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .help(title)
+    }
+
+    private func keycap(_ key: String, selected: Bool = false, filled: Bool = true) -> some View {
+        Text(key)
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(selected ? Ink.strong : Ink.secondary)
+            .padding(.horizontal, 3)
+            .frame(minHeight: 17)
+            .background(controlShape.fill(filled ? Ink.option : Ink.inset))
+            .accessibilityHidden(true)
     }
 }

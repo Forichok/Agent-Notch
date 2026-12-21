@@ -84,21 +84,41 @@ struct DesktopWidgetView: View {
     var openSettings: () -> Void = {}
     @GestureState private var dragActive = false
     @State private var listHeight: CGFloat = 0
+    @State private var focusedProject: String?
 
     var body: some View {
         let theme = settings.widgetTheme
         let size = settings.widget.size
         let projects = store.projects
         let live = projects.flatMap(\.live)
+        let panorama = settings.showPanorama && size != .small && store.hooks.pending.isEmpty
+            && [.midnight, .pixel, .terminal].contains(theme.id)
+        let focused = panorama ? projects.first { $0.name == focusedProject } : nil
         VStack(alignment: .leading, spacing: 0) {
-            WidgetHero(live: live.count, waiting: live.filter { $0.state == .waiting }.count,
-                       errors: live.filter { $0.state == .error }.count, size: size)
+            if panorama {
+                VStack(spacing: 7) {
+                    ProjectPanorama(projects: projects, focused: focused?.name) { name in
+                        focusedProject = focusedProject == name ? nil : name
+                    }
+                    .frame(height: 74)
+                    .clipShape(RoundedRectangle(cornerRadius: theme.id == .pixel ? 0 : 7))
+                    WidgetPanoramaReadout(live: focused?.live.count ?? live.count,
+                                          projects: projects.count, focused: focused?.name) {
+                        focusedProject = nil
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 4)
+            } else {
+                WidgetHero(live: live.count, waiting: live.filter { $0.state == .waiting }.count,
+                           errors: live.filter { $0.state == .error }.count, size: size)
+            }
             if projects.isEmpty {
                 Text(SettingsListText.empty(minutes: settings.appearance.finishedMinutes))
                     .font(.system(size: 11)).foregroundStyle(dim).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 8)
             } else {
-                list(projects, size: size)
+                list(projects, focused: focused, size: size)
             }
             Spacer(minLength: 0)
             WidgetLimits(usage: usage, compact: size == .small)
@@ -120,29 +140,32 @@ struct DesktopWidgetView: View {
             .onChanged { _ in onDrag(false) })
         .onChange(of: dragActive) { _, active in if !active { onDrag(true) } }
         .onHover { inside in if inside { model.armEpoch += 1 } }
+        .onChange(of: focused?.name) { _, value in
+            if value == nil { focusedProject = nil }
+        }
         .contextMenu { menu }
     }
 
-    @ViewBuilder private func list(_ projects: [ProjectNode], size: WidgetSize) -> some View {
+    @ViewBuilder private func list(_ projects: [ProjectNode], focused: ProjectNode?, size: WidgetSize) -> some View {
         let pinned = Set(store.hooks.pending.map(\.event.agentKey))
-        let sections = ListFilter.sections(projects, grouped: settings.rows.groupByProject, order: settings.rows.sort)
-        let lines = WidgetPlan.lines(sections, tree: settings.rows.subagentTree, pinned: pinned, capacity: size.capacity)
+        let lines = focused.map {
+            WidgetPlan.focusedLines(projects, selection: $0, tree: settings.rows.subagentTree, order: settings.rows.sort)
+        } ?? WidgetPlan.lines(settings.listSections(projects), tree: settings.rows.subagentTree, pinned: pinned,
+                              capacity: size.capacity)
         let rows = VStack(alignment: .leading, spacing: 0) {
             ForEach(lines, id: \.key) { line in
-                self.line(line, projects: projects)
+                self.line(line, projects: projects, focused: focused?.name)
             }
         }
         .padding(.top, 2)
         .background(GeometryReader { g in Color.clear.onAppear { listHeight = g.size.height }.onChange(of: g.size.height) { _, h in listHeight = h } })
         // Many requests or a long plan can outgrow the display; then the list scrolls instead of leaving the screen.
-        if listHeight > model.maxListHeight {
-            ScrollView { rows }.frame(height: model.maxListHeight)
-        } else {
-            rows
-        }
+        // Preserve row identity when expanding command text crosses the scroll threshold.
+        ScrollView { rows }
+            .frame(height: min(max(1, listHeight), model.maxListHeight))
     }
 
-    @ViewBuilder private func line(_ line: WidgetLine, projects: [ProjectNode]) -> some View {
+    @ViewBuilder private func line(_ line: WidgetLine, projects: [ProjectNode], focused: String?) -> some View {
         switch line {
         case .project(let name):
             WidgetProjectHeader(name: name)
@@ -170,7 +193,7 @@ struct DesktopWidgetView: View {
             let asks = store.hooks.pending.filter { $0.event.agentKey == agent.id }
             if asks.isEmpty {
                 ArmedRow(key: "\(agent.id).\(model.armEpoch)", dragging: model.dragging) {
-                    AttentionRow(item: item, multi: false, store: store, ask: nil, select: select)
+                    AttentionRow(item: item, multi: focused != nil && project != focused, store: store, ask: nil, select: select)
                 }
             } else {
                 ForEach(asks) { ask in
@@ -220,7 +243,7 @@ private struct ArmedRow<Content: View>: View {
             .onChange(of: key) { _, _ in armed = false }
             .task(id: key) {
                 armed = false
-                try? await Task.sleep(for: .milliseconds(500))
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 armed = true
             }
     }
@@ -266,6 +289,11 @@ private struct WidgetRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { RowClick.isDouble ? open(agent) : select(agent) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Loc.t("Show the agent card", "Показать карточку агента"))
+        .accessibilityAction { select(agent) }
+        .accessibilityAction(named: Loc.t("Open session", "Открыть сессию")) { open(agent) }
     }
 }
 

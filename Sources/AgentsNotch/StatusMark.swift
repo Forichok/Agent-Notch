@@ -12,20 +12,22 @@ struct StatusMark: View {
     var symbol: String? = nil
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Group {
-            if state == .working {
+            if state == .working && !reduceMotion {
                 SurfaceTimeline(every: 0.25) { date in
                     drawing.opacity(0.86 + 0.14 * sin(date.timeIntervalSinceReferenceDate * 2))
                 }
-            } else if state == .waiting {
+            } else if state == .waiting && !reduceMotion {
                 SurfaceTimeline(every: 0.5) { date in
                     drawing.opacity(Int(date.timeIntervalSinceReferenceDate * 2) % 2 == 0 ? 1 : 0.4)
                 }
             } else { drawing }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel((vendor == .claude ? SettingsText.claude : SettingsText.codex) + ", " + stateLabel)
+        .accessibilityLabel(vendor.title + ", " + stateLabel)
     }
 
     private var stateLabel: String {
@@ -53,16 +55,20 @@ struct StatusMark: View {
                     .foregroundStyle(state.color).opacity(isLight ? 0.55 : 1)
             } else {
                 switch style {
+                // One silhouette per vendor: a circle, a square, a diamond.
                 case .dots:
-                    if vendor == .claude { mark(Circle()) }
-                    else { mark(RoundedRectangle(cornerRadius: size * 0.22)) }
+                    switch vendor {
+                    case .claude: mark(Circle())
+                    case .codex: mark(RoundedRectangle(cornerRadius: size * 0.22))
+                    case .glm: mark(Diamond())
+                    }
                 case .logos:
                     if let icon = appIcon { Image(nsImage: icon).resizable().interpolation(.high).opacity(isLight ? 0.55 : 1) }
                     else { vendorLogo }
                 case .logosMono: vendorLogo
                 case .letters:
                     mark(Circle())
-                    Text(vendor == .claude ? "C" : "X")
+                    Text(VendorMark.letter(vendor))
                         .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
                         .foregroundStyle(isLight ? tint : Color.black)
                         .frame(width: size, height: size)

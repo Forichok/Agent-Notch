@@ -5,7 +5,7 @@
   <img src="assets/readme/hero-light.svg" width="820" alt="Agent Notch. Agent marks sit beside the notch; one turns yellow, a permission card drops down and a click on Allow sends it back to work">
 </picture>
 
-**Your Claude Code and Codex agents, live in the MacBook notch.**<br>
+**Your Claude Code, Codex and GLM agents, live in the MacBook notch.**<br>
 See who's working and who's waiting for you. Approve commands without switching windows.
 
 [![Release](https://img.shields.io/github/v/release/Forichok/Agent-Notch?style=flat-square&color=orange)](https://github.com/Forichok/Agent-Notch/releases/latest)
@@ -27,13 +27,13 @@ brew install --cask forichok/tap/agent-notch
 
 You run three Claude Code sessions and a couple of Codex workers. One of them has been sitting on `rm -rf dist?` for twenty minutes, and you find out only when you switch windows.
 
-Agent Notch puts one mark per agent beside the notch. A glance shows who is busy, and a click answers whoever is waiting. It reads the logs Claude Code and Codex already keep on your Mac and makes no network requests except when you press Check for Updates.
+Agent Notch puts one mark per agent beside the notch. A glance shows who is busy, and a click answers whoever is waiting. It reads the logs Claude Code and Codex already keep on your Mac, and ZCode's session store for GLM, and makes no network requests except when you press Check for Updates.
 
 ## How to read the wing
 
 | Logo | Brightness | Dot |
 |---|---|---|
-| Claude or Codex | Full for big models, dimmed for haiku and luna | 🟢 working · 🟡 waiting for you · 🔴 stuck · ⚪ done |
+| Claude, Codex or GLM | Full for big models, dimmed for haiku, luna and GLM's flash and air models | 🟢 working · 🟡 waiting for you · 🔴 stuck · ⚪ done |
 
 Subagents are smaller and sit next to their parent. Past six agents in a project, the marks fold into counters.
 
@@ -48,11 +48,28 @@ Subagents are smaller and sit next to their parent. Past six agents in a project
 </tr>
 <tr>
 <td valign="top"><b>Permissions, questions, plans.</b> Allow with <kbd>⌃⌥Y</kbd>, deny with <kbd>⌃⌥N</kbd>, or pick an answer. Answering questions and accepting or returning plans are Claude Code only. Risky commands like <code>rm -rf</code> and <code>git push --force</code> turn red and need a click.</td>
-<td valign="top"><b>Every project and subagent.</b> What each agent is running right now, plan limits, context and cost. A double-click jumps back to its chat or folder.</td>
+<td valign="top"><b>Every project and subagent.</b> What each agent is running right now, plan limits, context and cost. A double-click jumps back to its chat or folder; a GLM agent, to its folder in ZCode.</td>
 </tr>
 </table>
 
-Nothing is approved without your click or shortcut. “Always allow” is Claude Code only. If nobody answers in 100 seconds, the agent asks in its own window as usual.
+Click a counter to filter the list or use the magnifying glass to search. Try `codex upload` to find a Codex session with “upload” in its project, branch, title or current activity. Press <kbd>↩</kbd> to open the first match. Pending requests stay at the top even when they don’t match.
+
+Shortcuts only answer the oldest request after it has been fully in view for half a second. In Claude Code, choose “Always…” to review the rule before saving it. If nobody answers in 100 seconds, the agent asks in its own window as usual.
+
+ZCode opens its own permission window at the same time as the notch shows the request: answer in either place, the first answer counts. For GLM the notch takes permissions only; questions and plans stay in ZCode's window.
+
+## Quick search and daily replay
+
+Press **⌃⌥K** or click Agent Notch in the list. Switch tabs with ⌘1 through ⌘4. You can change the global shortcut in Settings.
+
+- **Search** accepts queries like `waiting for me`, `errors hexhaven` and `done today`. Use the arrows and Return to open a result. Click its star to pin it. To start a new agent, choose the client and folder, click Open in Terminal and type the task there.
+- **Catch up** shows results and status changes. Mark them as read to start a new interval. Requests stay visible until answered.
+- **Alerts** flags repeated command failures, overlapping file edits, long pauses and context pressure. A usage forecast appears when the reset time and consumption rate are known.
+- **My day** shows how many agents worked at once. Click the chart to see the harbor at that moment. Export a GIF with the city and clock. Project names, commands and messages stay out of the animation.
+
+Daily history stays in memory from launch until midnight or quit. The completion count covers top-level sessions observed going from working to done. Interrupted runs don't count.
+
+Hover over a house to see inside. Click it to focus the list on that project. Open a session for an overview of the task, plan, helpers and results as they become available.
 
 ## Prompts and skills on a hotkey
 
@@ -83,15 +100,17 @@ An optional animated pixel wallpaper: every project is a room, every agent walks
 
 <img src="assets/readme/agent-house.gif" width="820" alt="The agents' house on the desktop: rooms on islands above a pixel city, the view flies in to one room and back">
 
-It is off by default. Turn it on in **Settings → Desktop house**, where you also pick the layout, frame rate, screens and a room per project. Nothing is drawn while windows cover the desktop. On Auto it draws 60 fps on power, 30 on battery and 20 in Low Power Mode. While no agent works and nobody walks, the house stands still and draws nothing until something happens.
+It is off by default. Turn it on in **Settings → Desktop house**, where you also pick the layout, frame rate, screens and a room per project. Nothing is drawn while windows cover the desktop. GLM agents are in the notch list only: the house has no GLM resident yet. On Auto it draws 60 fps on power, 30 on battery and 20 in Low Power Mode. While no agent works and nobody walks, the house stands still and draws nothing until something happens.
 
 The same house also comes as a screen saver, **Agent Notch House**. macOS lets no app draw on the lock screen, but with **Lock Screen → Require password after screen saver begins: Immediately** the screen saver is what you see while the Mac is locked. Install it with **Settings → Desktop house → Screen saver → Install**, or double-click `Agent Notch House.saver` from the DMG or the release's `AgentNotchHouse-<version>.saver.zip`. Then pick it in **System Settings → Screen Saver**. The running app hands the house to it through `~/Library/Application Support/AgentsNotch/house.json`; while the app is not running, the house is empty.
 
 ## Themes and sounds
 
-Thirteen themes for the list, from plain Terminal to Phosphor, Blueprint, Pixel and Rubber Ducks. Every theme except Terminal can also restyle the marks in the wing.
+Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open. Click either to open or close the list, even with hover previews turned off.
 
-<img src="assets/screens/themes.png" width="640" alt="Theme picker: Terminal, Liquid Glass, Paper, Midnight, Console, Phosphor, Synthwave, Blueprint, Brutalism, Hologram, Wasteland, Pixel, Rubber Ducks">
+In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
+
+<img src="assets/screens/themes.png" width="720" alt="The app uses Pixel, the notch uses Observatory, and the widget follows the app.">
 
 Sounds are set per event: an agent waits for permission, asks a question, proposes a plan, finishes, fails, or a limit runs low. Out of the box only "waiting for permission" makes a sound. Change it in **Settings → Sounds**.
 
@@ -125,7 +144,7 @@ Without this permission, the panel switch still works through the usual macOS ad
 brew install --cask forichok/tap/agent-notch
 ```
 
-To answer from the notch, right-click the wing and choose **Install Claude Code hooks** and **Install Codex hooks**. Codex also wants you to trust `notch-hook` once: type `/hooks` in Codex.
+To answer from the notch, right-click the wing and choose **Install Claude Code hooks** and **Install Codex hooks**. Codex also wants you to trust `notch-hook` once: type `/hooks` in Codex. On a Mac with ZCode the same menu has **Install ZCode hooks**.
 
 <details>
 <summary>DMG instead of Homebrew</summary>
@@ -146,8 +165,10 @@ Requires macOS 14+ on Apple Silicon.
 | <kbd>⌃⌥A</kbd> | Open or close the list |
 | <kbd>⌃⌥Y</kbd> / <kbd>⌃⌥N</kbd> | Allow / deny the oldest request |
 | <kbd>⌃⌥P</kbd> | Paste a saved prompt or a skill call; <kbd>⇥</kbd> switches between them |
+| <kbd>⌘P</kbd> in the picker | Expand or collapse the preview |
+| <kbd>⌘F</kbd> in Settings | Find a setting |
 | Double-click a row | Open that agent's window |
-| Right-click the wing | Hooks, sound, open at login, quit |
+| Right-click the notch or the wing | Hooks, sound, open at login, quit |
 
 <details>
 <summary>FAQ</summary>
@@ -158,11 +179,15 @@ Requires macOS 14+ on Apple Silicon.
 
 **Language?** English, or Russian on a Russian system. Force one with `AGENT_NOTCH_LANG=en` or `ru`.
 
-**What does it read?** Files under `~/.claude` and `~/.codex`, plus the Claude app's plan-usage file. The Skills tab also reads `SKILL.md` files in the projects listed in `~/.claude.json` and `~/.codex/config.toml`. Hook decisions are logged to `~/Library/Application Support/AgentsNotch/decisions.jsonl`.
+**What does it read?** Files under `~/.claude` and `~/.codex`, plus the Claude app's plan-usage file, and for GLM ZCode's session store `~/.zcode/cli/db/db.sqlite`, opened read-only for one read at a time. The Skills tab also reads `SKILL.md` files in the projects listed in `~/.claude.json` and `~/.codex/config.toml`. Hook decisions are logged to `~/Library/Application Support/AgentsNotch/decisions.jsonl`.
 
-Agent Notch uses `CLAUDE_CONFIG_DIR` and `CODEX_HOME` from its process environment when set (including `~` and trailing slashes), otherwise defaults to `~/.claude` and `~/.codex`; Finder/launchd may not inherit shell variables, and the app does not source shell files.
+Agent Notch uses `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `ZCODE_STORAGE_DIR` from its process environment when set (including `~` and trailing slashes), otherwise defaults to `~/.claude`, `~/.codex` and `~/.zcode`; Finder/launchd may not inherit shell variables, and the app does not source shell files.
 
 **Why Accessibility?** To shrink the wing when a menu reaches it and to press ⌘V when you paste a prompt. Nothing else.
+
+**Where do the ZCode hooks go?** Into `hooks.events` of `~/.zcode/cli/config.json`. ZCode runs hooks from that file only with `hooks.enabled` on, so the first install turns it on. The file as it was stays next to it as `config.json.agents-notch-backup`; removing the hooks turns the switch back off if it was off. The hooks reach the sessions opened after the install; a session that was already open sends none.
+
+**What is missing for GLM?** The agent card (prompts, log, context, cost), ZCode skills in the Skills tab, plan limits, “Always allow”, and a resident in the agents' house.
 
 **Uninstall?** `brew uninstall --zap agent-notch` also removes the hooks.
 </details>
@@ -185,4 +210,4 @@ open build/AgentsNotch.app
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE) © 2026 Nikita Udalov
 
-<sub>An independent project, not affiliated with Anthropic or OpenAI.</sub>
+<sub>An independent project, not affiliated with Anthropic, OpenAI or Z.ai.</sub>
