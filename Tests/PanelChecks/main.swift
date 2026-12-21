@@ -164,6 +164,24 @@ private func checkPanel() async throws {
     panel.contentView = host
     panel.makeKeyAndOrderFront(nil)
     try await waitFor("Command search did not focus") { panel.firstResponder is NSTextView }
+    guard let editor = panel.firstResponder as? NSTextView else {
+        throw NSError(domain: "PanelChecks", code: 4, userInfo: [NSLocalizedDescriptionKey: "Missing field editor"])
+    }
+    func editKey(_ key: UInt16, _ character: String, _ flags: NSEvent.ModifierFlags = []) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                     context: nil, characters: character, charactersIgnoringModifiers: character,
+                                     isARepeat: false, keyCode: key)!
+        NSApp.sendEvent(event)
+    }
+    for (code, letter) in zip([37, 0, 2, 16, 3, 34, 1, 4] as [UInt16], "ladyfish") {
+        editKey(code, String(letter))
+    }
+    try await waitFor("Keyboard typing dropped characters") { state.query == "ladyfish" }
+    editKey(0, "ф", .command)
+    try await waitFor("Select all missed the focused field") { editor.selectedRange() == NSRange(location: 0, length: 8) }
+    editKey(51, "\u{7f}")
+    try await waitFor("Delete did not update search") { state.query.isEmpty }
     try await key("\u{F701}", 125)
     try await key("\r", 36)
     try await waitFor("Wrong command after ↓ Return") { if case .launch = choice { return true }; return false }
@@ -197,6 +215,23 @@ private func checkPanel() async throws {
     pressK()
     pressK([.control, .option, .shift])
     try await waitFor("Local search ignored recording, repeat or remapping") { toggles == 2 && unexpected == 0 }
+    let scratchEditor = ShortcutEditor(frame: panel.frame)
+    panel.contentView = scratchEditor
+    guard panel.makeFirstResponder(scratchEditor) else {
+        throw NSError(domain: "PanelChecks", code: 5, userInfo: [NSLocalizedDescriptionKey: "Missing shortcut editor"])
+    }
+    editKey(7, "ч", .command)
+    editKey(8, "с", .command)
+    editKey(9, "м", .command)
+    try await waitFor("Cut, copy or paste did not reach the editor") { scratchEditor.actions == ["cut", "copy", "paste"] }
+}
+
+/// Record routing without touching the user's clipboard.
+private final class ShortcutEditor: NSTextView {
+    var actions: [String] = []
+    override func cut(_ sender: Any?) { actions.append("cut") }
+    override func copy(_ sender: Any?) { actions.append("copy") }
+    override func pasteAsPlainText(_ sender: Any?) { actions.append("paste") }
 }
 
 /// Use /bin/pwd as a stand-in. No Terminal, real CLI, user session or remote service is touched.
