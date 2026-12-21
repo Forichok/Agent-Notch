@@ -4,6 +4,7 @@ import Foundation
 /// The look of the list, the card and the toast. The wing stays black: it sits on the camera housing.
 public enum ThemeID: String, Codable, CaseIterable, Sendable {
     case terminal, glass, paper, midnight, console, phosphor, synthwave, blueprint, brutal, hologram, wasteland, pixel, ducks
+    case aurora, kintsugi, reef, risograph, cassette, sakura, observatory, metro, cathedral, matcha
 
     /// The terminal keeps the chosen mark style; every other theme draws its own mark.
     public var hasMark: Bool { self != .terminal }

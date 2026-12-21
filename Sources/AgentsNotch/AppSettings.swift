@@ -23,6 +23,16 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var islandPreview: Bool { didSet { save(islandPreview, "islandPreview") } }
+    @Published var islandStyle: IslandStyle { didSet { save(islandStyle, "islandStyle") } }
+    var islandTheme: Theme? { islandStyle.resolved(following: theme).map(Theme.of) }
+    /// Resolve automatic icons on the surface that will actually draw them.
+    func islandIcon(_ vendor: Vendor) -> VendorIcon {
+        let choice = vendorIcons[vendor]
+        guard choice == .auto else { return choice }
+        if let id = islandTheme?.id, id.hasMark, themeMarks || theme == .terminal { return .theme(id) }
+        return .builtIn(appearance.markStyle)
+    }
+
     @Published var deskFavorites: [String] { didSet { save(deskFavorites, "deskFavorites") } }
     @Published var workAlerts: Bool { didSet { save(workAlerts, "workAlerts") } }
     @Published var showPanorama: Bool { didSet { save(showPanorama, "showPanorama") } }
@@ -81,6 +91,7 @@ final class AppSettings: ObservableObject {
         appearance = load("appearance", AppearancePrefs())
         theme = load("theme", ThemeID.terminal)
         islandPreview = load("islandPreview", true)
+        islandStyle = load("islandStyle", IslandStyle.followApp)
         deskFavorites = load("deskFavorites", [])
         workAlerts = load("workAlerts", true)
         showPanorama = load("showPanorama", true)
@@ -129,6 +140,7 @@ final class AppSettings: ObservableObject {
         appearance = AppearancePrefs()
         theme = .terminal
         islandPreview = true
+        islandStyle = .followApp
         deskFavorites = []
         workAlerts = true
         showPanorama = true

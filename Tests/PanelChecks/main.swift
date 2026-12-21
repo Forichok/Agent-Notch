@@ -266,8 +266,10 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Task { @MainActor in
     do {
+        try await checkNotchHover()
+        try checkIslandStyles()
         try await checkPanel()
-        print("OK panel navigation, search, recap, privacy, replay, shortcuts, favorites and isolated launch script")
+        print("OK notch hover, styles, panel navigation, search, recap, privacy, replay, shortcuts, favorites and isolated launch script")
         exit(0)
     } catch {
         fputs("FAIL \(error.localizedDescription)\n", stderr)

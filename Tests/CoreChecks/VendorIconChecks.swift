@@ -50,12 +50,11 @@ struct VendorIconChecks {
     }
 
     func resolution() {
-        // Kept in sync with ThemeID; all non-terminal themes currently replace marks.
-        let themes = ["terminal", "glass", "paper", "midnight", "console", "phosphor", "synthwave", "blueprint", "brutal", "hologram", "wasteland", "pixel", "ducks"]
-        for theme in themes {
+        XCTAssertEqual(ThemeID.allCases.count, 23)
+        for theme in ThemeID.allCases {
             for enabled in [false, true] {
                 for style in MarkStyle.allCases {
-                    let themed = enabled && theme != "terminal"
+                    let themed = enabled && theme.hasMark
                     let legacy: VendorIcon.Resolution = themed ? .theme : .builtIn(style)
                     XCTAssertEqual(VendorIcon.auto.resolve(themeMarks: themed, style: style), legacy)
                     XCTAssertEqual(VendorIcon.symbol("invalid.symbol").resolve(themeMarks: themed, style: style), legacy)

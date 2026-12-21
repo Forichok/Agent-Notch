@@ -10,6 +10,20 @@ typealias SubagentTree = SessionTreeMode
 typealias LimitWindow = LimitPeriod
 enum ShortcutAction: String, CaseIterable { case allow, deny, list, vault, commands }
 
+/// The camera and desktop can follow the app or keep different styles.
+/// Pure black is the original camera cutout, distinct from the Terminal palette.
+enum IslandStyle: Codable, Hashable {
+    case followApp, black, theme(ThemeID)
+
+    func resolved(following app: ThemeID) -> ThemeID? {
+        switch self {
+        case .followApp: app
+        case .black: nil
+        case .theme(let id): id
+        }
+    }
+}
+
 /// Defaults are the «Подробно» preset; marks default to app logos with a status dot.
 struct AppearancePrefs: Codable, Equatable {
     var markStyle: MarkStyle = .logos

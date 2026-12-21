@@ -36,7 +36,7 @@ struct SettingsMatch: Identifiable {
 extension SettingsSection {
     var summary: String {
         switch self {
-        case .appearance: Loc.t("Theme, agent icons and card layout", "Тема, значки агентов и вид карточки")
+        case .appearance: Loc.t("Themes for the app, notch and widget", "Темы приложения, чёлки и виджета")
         case .list: Loc.t("Session order, projects and subagents", "Порядок сессий, проекты и субагенты")
         case .requests: Loc.t("Permissions and keyboard shortcuts", "Разрешения и сочетания клавиш")
         case .sounds: Loc.t("Event sounds, volume and your audio files", "Звуки событий, громкость и свои аудиофайлы")
@@ -52,7 +52,7 @@ extension SettingsSection {
     var searchTerms: [String] {
         switch self {
         case .appearance:
-            [SettingsText.theme, SettingsText.panorama, SettingsText.islandPreview, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
+            [SettingsText.theme, SettingsText.panorama, SettingsText.islandStyle, SettingsText.islandPreview, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
              WidgetMenuText.title, WidgetMenuText.style, WidgetMenuText.size, SettingsText.markSize, Loc.t("Detail level", "Подробность"), SettingsText.presetHelp] + ThemeID.allCases.map(SettingsText.theme)
                 + RowPart.allCases.map { SettingsText.name($0.rawValue) }
                 + CardTab.allCases.map { SettingsText.name($0.rawValue) }
@@ -99,6 +99,10 @@ extension SettingsSection {
         if title.localizedCaseInsensitiveCompare(query) == .orderedSame { return hit(summary, 0) }
         if matches(title) { return hit(terms.first(where: matches) ?? summary, 1) }
         if let exact = terms.first(where: { $0.localizedCaseInsensitiveCompare(query) == .orderedSame }) { return hit(exact, 2) }
+        if self == .appearance, matches(SettingsText.islandStyle + " " + SettingsText.islandPreview + " "
+                + SettingsText.blackIsland + " " + Loc.t("notch island theme hover", "чёлка челка челки островок тема наведение")) {
+            return hit(SettingsText.islandStyle, 3)
+        }
         if self == .appearance, !matches(SettingsText.theme), let theme = ThemeID.allCases.first(where: {
             matches(SettingsText.theme + " " + SettingsText.theme($0) + " " + $0.rawValue)
         }) { return hit(SettingsText.theme(theme), 3) }

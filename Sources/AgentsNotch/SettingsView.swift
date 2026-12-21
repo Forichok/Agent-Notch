@@ -50,8 +50,9 @@ struct SettingsView: View {
     var prompts: PromptStore = .shared
     var skills: SkillStore = .shared
 
-    init(selection: SettingsSection = .appearance, prompts: PromptStore? = nil, skills: SkillStore? = nil) {
+    init(selection: SettingsSection = .appearance, searchAnchor: String? = nil, prompts: PromptStore? = nil, skills: SkillStore? = nil) {
         _selection = State(initialValue: selection)
+        _searchAnchor = State(initialValue: searchAnchor)
         self.prompts = prompts ?? .shared
         self.skills = skills ?? .shared
     }

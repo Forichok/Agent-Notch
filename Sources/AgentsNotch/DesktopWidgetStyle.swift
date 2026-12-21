@@ -113,9 +113,57 @@ struct WidgetHero: View {
             case .brutal: brutal
             case .pixel: party
             case .ducks: pond
+            case .aurora, .kintsugi, .reef, .risograph, .cassette, .sakura, .observatory, .metro, .cathedral, .matcha:
+                illustrated
             }
         }
         .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 8)
+    }
+
+    private var illustrated: some View {
+        HStack(spacing: size == .small ? 10 : 14) {
+            illustratedCount
+                .accessibilityLabel(Text("\(live)"))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(theme.headingUppercase ? title.uppercased() : title)
+                    .font(.system(size: size == .small ? 14 : 18, weight: .semibold, design: theme.design))
+                    .foregroundStyle(Ink.strong).lineLimit(2).minimumScaleFactor(0.75)
+                states(font: .system(size: size == .small ? 10.5 : 12))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var illustratedCount: some View {
+        let count = Text("\(live)").monospacedDigit().lineLimit(1).fixedSize()
+        switch theme.id {
+        case .risograph:
+            count.font(.system(size: numberSize, weight: .black))
+                .foregroundStyle(Ink.accent)
+                .shadow(color: theme.color(.waiting), radius: 0, x: -2.5, y: 1.5)
+        case .cassette:
+            count.font(.system(size: numberSize * 0.66, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Ink.strong)
+                .padding(.horizontal, 7).padding(.vertical, 1)
+                .background(Ink.inset, in: RoundedRectangle(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Ink.accent, lineWidth: 1) }
+        case .metro:
+            count.font(.system(size: numberSize * 0.66, weight: .bold, design: .rounded))
+                .foregroundStyle(Ink.primaryText)
+                .padding(.horizontal, 10)
+                .frame(minWidth: numberSize, minHeight: numberSize)
+                .background(Ink.primary, in: Capsule())
+        case .kintsugi, .sakura, .cathedral:
+            count.font(.system(size: numberSize, weight: .medium, design: .serif))
+                .foregroundStyle(Ink.accent)
+        case .observatory:
+            count.font(.system(size: numberSize * 0.85, weight: .light, design: .monospaced))
+                .foregroundStyle(Ink.strong)
+        default:
+            count.font(.system(size: numberSize * 0.92, weight: .semibold, design: theme.design))
+                .foregroundStyle(LinearGradient(colors: theme.primaryGradient ?? [theme.color(.strong), theme.color(.accent)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
     }
 
     /// "1 ждёт ответа · 1 ошибка" with the state colours; nothing when all is calm.
@@ -414,7 +462,7 @@ struct WidgetLimits: View {
 
     @ViewBuilder private func meter(_ item: Item) -> some View {
         switch theme.id {
-        case .terminal, .phosphor, .wasteland, .pixel, .console, .midnight:
+        case .terminal, .phosphor, .wasteland, .pixel, .console, .midnight, .cassette:
             // Segments: block characters in a terminal, cells on an LCD, flaps on a board, hit points in a game.
             let count = theme.id == .pixel ? 10 : theme.id == .midnight ? 16 : theme.id == .console ? 12 : 8
             let lit = Int((item.percent / 100 * Double(count)).rounded())
@@ -425,7 +473,7 @@ struct WidgetLimits: View {
                         .clipShape(RoundedRectangle(cornerRadius: theme.id == .terminal || theme.id == .midnight ? 2 : 0))
                 }
             }
-        case .paper, .blueprint:
+        case .paper, .blueprint, .metro, .risograph:
             // A ruler with ticks at every quarter.
             GeometryReader { g in
                 ZStack(alignment: .leading) {

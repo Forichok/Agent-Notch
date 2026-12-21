@@ -106,9 +106,11 @@ The same house also comes as a screen saver, **Agent Notch House**. macOS lets n
 
 ## Themes and sounds
 
-Thirteen themes for the list, from plain Terminal to Phosphor, Blueprint, Pixel and Rubber Ducks. Every theme except Terminal can also restyle the marks in the wing.
+Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open.
 
-<img src="assets/screens/themes.png" width="640" alt="Theme picker: Terminal, Liquid Glass, Paper, Midnight, Console, Phosphor, Synthwave, Blueprint, Brutalism, Hologram, Wasteland, Pixel, Rubber Ducks">
+In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
+
+<img src="assets/screens/themes.png" width="720" alt="The app uses Pixel, the notch uses Observatory, and the widget follows the app.">
 
 Sounds are set per event: an agent waits for permission, asks a question, proposes a plan, finishes, fails, or a limit runs low. Out of the box only "waiting for permission" makes a sound. Change it in **Settings → Sounds**.
 

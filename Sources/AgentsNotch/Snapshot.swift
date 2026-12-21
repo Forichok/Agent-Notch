@@ -207,6 +207,13 @@ enum Snapshot {
         }
         let prompts = promptFixture()
         let skills = skillFixture()
+        if let style = ProcessInfo.processInfo.environment["AN_ISLAND_SHOT"].flatMap(ThemeID.init(rawValue:)) {
+            settings.theme = .pixel
+            settings.islandStyle = .theme(style)
+            let view = SettingsView(searchAnchor: SettingsText.islandStyle, prompts: prompts, skills: skills)
+                .environmentObject(settings).environment(\.colorScheme, .light).environment(\.themeSnapshot, true)
+            return host(view, size: SettingsView.size, to: URL(fileURLWithPath: path))
+        }
         func shot(_ section: SettingsSection, _ url: URL, height: CGFloat = SettingsView.size.height) -> Bool {
             host(SettingsView(selection: section, prompts: prompts, skills: skills).environmentObject(settings).environment(\.colorScheme, .light),
                  size: NSSize(width: SettingsView.size.width, height: height), to: url)

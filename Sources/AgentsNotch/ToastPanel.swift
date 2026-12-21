@@ -21,7 +21,8 @@ struct ToastView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                AgentStatusMark(agent: notice.agent)
+                ResolvedVendorMark(vendor: notice.agent.vendor, state: .done, isLight: notice.agent.isLight,
+                                   size: settings.appearance.markSize.points, icon: settings.islandIcon(notice.agent.vendor))
                 Text(notice.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.strong).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 1 {
@@ -34,21 +35,18 @@ struct ToastView: View {
             }
             Text(notice.line).font(.system(size: 11)).foregroundStyle(Ink.askText).lineLimit(2)
             if let p = notice.preview {
-                Text(p).font(.system(size: 11)).foregroundStyle(dim).lineLimit(2)
+                Text(p).font(.system(size: 11)).foregroundStyle(Ink.secondary).lineLimit(2)
             }
         }
         .frame(width: 336, alignment: .leading)
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .background { if settings.theme == .terminal { RoundedRectangle(cornerRadius: 17).fill(.black) } }
-        .modifier(ToastSurface(theme: settings.currentTheme))
-        .themed(settings.currentTheme)
+        .modifier(IslandSkin(theme: settings.islandTheme))
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .help(ToastText.open)
     }
 }
 
-/// «Терминал» keeps its original toast frame (drawn above); every other theme gets its surface.
 private struct ToastSurface: ViewModifier {
     let theme: Theme
     func body(content: Content) -> some View {

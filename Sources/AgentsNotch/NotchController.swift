@@ -12,6 +12,9 @@ final class NotchController {
     private let listPanel = NotchController.makePanel()
     private let listActivity = SurfaceActivity()
     private let island = IslandPanel()
+    private lazy var hover = NotchHover { [weak self] inside in
+        self?.island.hover(inside) { [weak self] in self?.updatePreview() }
+    }
     private var wingSignal = WingSignal()
     private lazy var cardPanel = CardPanel(store: store, list: listPanel) { [weak self] in self?.hideList() }
     private let wingHost: ClickHost
@@ -30,9 +33,7 @@ final class NotchController {
         wingHost = ClickHost(rootView: AnyView(EmptyView()))
         wingHost.onClick = { [weak self] in self?.toggleList() }
         wingHost.onRightClick = { [weak self] event in self?.showMenu(event) }
-        wingHost.onHover = { [weak self] inside in
-            self?.island.hover(inside) { [weak self] in self?.updatePreview() }
-        }
+        wingHost.onHover = { [weak self] inside in self?.hover.wingChanged(inside) }
         listPanel.hasShadow = true
         let actions = PanelActions(focusSearch: { [weak self] active in
             guard let self else { return }
@@ -75,6 +76,7 @@ final class NotchController {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in
                 self?.dismissIsland()
+                self?.hover.track(.disabled)
                 self?.render()
             }
             .store(in: &bag)
@@ -88,13 +90,12 @@ final class NotchController {
 
     /// The built-in screen with a camera housing, if any.
     var notchScreen: NSScreen? {
-        NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.safeAreaInsets.top > 0 }
+        NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.auxiliaryTopRightArea != nil && $0.safeAreaInsets.top > 0 }
     }
 
-    /// Global x of the notch's left edge and the menu bar height on that screen.
-    var notchAnchor: (x: CGFloat, top: CGFloat, height: CGFloat)? {
-        guard let s = notchScreen, let left = s.auxiliaryTopLeftArea else { return nil }
-        return (s.frame.minX + left.maxX, s.frame.maxY, s.safeAreaInsets.top)
+    var notchAnchor: NotchAnchor? {
+        guard let s = notchScreen, let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea else { return nil }
+        return NotchAnchor(screen: s.frame, leftArea: left, rightArea: right, height: s.safeAreaInsets.top)
     }
 
     private func render() {
@@ -103,6 +104,7 @@ final class NotchController {
         store.desk.sync(projects, settings: store.settings)
         let layout = Wing.configuredLayout(projects, cramped: store.forceCramped || store.menuCramped, prefs: store.settings.wingDisplay)
         let view = WingView(layout: layout).environmentObject(store.settings)
+        let preview = store.settings.islandPreview && !layout.groups.isEmpty
         if let a = notchAnchor {
             if statusItem != nil { wingHost.removeFromSuperview() }
             statusItem.map { NSStatusBar.system.removeStatusItem($0) }
@@ -117,7 +119,9 @@ final class NotchController {
             if wingPanel.contentView !== wingHost { wingPanel.contentView = wingHost }
             wingPanel.setFrame(NSRect(x: a.x - w + under + 6, y: a.top - a.height, width: w, height: a.height), display: true)
             wingPanel.orderFrontRegardless()
+            hover.track(preview ? .notch(wing: wingPanel.frame, rightEdge: a.right) : .disabled)
         } else {
+            hover.track(preview ? .statusItem : .disabled)
             wingPanel.orderOut(nil)
             if wingPanel.contentView === wingHost { wingPanel.contentView = nil }
             if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
@@ -143,11 +147,10 @@ final class NotchController {
     private var islandAnchor: IslandAnchor? {
         guard !listPanel.isVisible, !JumpToast.isShowing,
               !NSApp.windows.contains(where: { $0.isVisible && $0 is KeyPanel && $0.level > wingPanel.level }) else { return nil }
-        if let screen = notchScreen, let right = screen.auxiliaryTopRightArea {
-            let leftEdge = wingPanel.frame.minX
-            let rightEdge = screen.frame.minX + right.minX
-            return IslandAnchor(screen: screen.frame, top: wingPanel.frame.minY,
-                                center: (leftEdge + rightEdge) / 2, bridge: rightEdge - leftEdge - 30)
+        if let a = notchAnchor {
+            let left = wingPanel.frame.minX
+            return IslandAnchor(screen: a.screen, top: wingPanel.frame.minY,
+                                center: (left + a.right) / 2, bridge: a.right - left - 30)
         }
         guard let button = statusItem?.button, let window = button.window, let screen = window.screen else { return nil }
         let item = window.convertToScreen(button.convert(button.bounds, to: nil))
@@ -155,11 +158,12 @@ final class NotchController {
     }
 
     private func updatePreview() {
+        guard hover.checkPointer() else { return }
         guard store.settings.islandPreview, let anchor = islandAnchor,
               let summary = IslandSummary(agents: PanelActivity.visible(store.deskProjects, hideChildren: store.settings.rows.subagentTree == .hidden),
                                           useBranch: store.settings.rows.titleSource == .branch && store.settings.rowPartShown(.branch))
         else { dismissIsland(); return }
-        island.preview(summary, at: anchor)
+        island.preview(summary, at: anchor, settings: store.settings)
     }
 
     private func showToast(_ n: FinishNotice) {

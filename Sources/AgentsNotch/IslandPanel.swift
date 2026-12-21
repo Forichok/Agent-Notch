@@ -59,10 +59,10 @@ final class IslandPanel {
         }
     }
 
-    func preview(_ value: IslandSummary, at anchor: IslandAnchor) {
+    func preview(_ value: IslandSummary, at anchor: IslandAnchor, settings: AppSettings) {
         guard !isReporting, summary != value || anchor != self.anchor else { return }
         summary = value
-        present(IslandPreview(summary: value), at: anchor)
+        present(IslandPreview(summary: value).environmentObject(settings), at: anchor)
     }
 
     func report(_ notice: FinishNotice, at anchor: IslandAnchor, settings: AppSettings, onOpen: @escaping () -> Void) {

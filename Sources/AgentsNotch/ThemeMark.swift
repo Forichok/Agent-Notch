@@ -43,14 +43,18 @@ struct ThemeMark: View {
     }
     /// Only marks that move get a timeline; a still mark costs nothing while the wing sits on screen.
     private var animates: Bool {
-        switch state {
+        if let motif = IllustratedMotif(theme.id) { return state == .working && motif.moves && size >= 10 }
+        return switch state {
         case .waiting: true
         case .working: [ThemeID.midnight, .phosphor, .hologram, .wasteland, .pixel, .ducks].contains(theme.id)
         case .error, .done: false
         }
     }
     /// A blink or a two-frame glyph changes twice a second; only marks in motion need the fast clock.
-    private var interval: TimeInterval { state == .waiting && theme.id != .midnight ? 0.5 : 0.12 }
+    private var interval: TimeInterval {
+        if IllustratedMotif(theme.id) != nil { return 0.5 }
+        return state == .waiting && theme.id != .midnight ? 0.5 : 0.12
+    }
     private var role: InkRole {
         switch state { case .working: .working; case .waiting: .waiting; case .error: .error; case .done: .dim }
     }
@@ -72,6 +76,12 @@ struct ThemeMark: View {
         case .wasteland: pixels(t: t)
         case .pixel: sprite(t: t)
         case .ducks: duck(t: t)
+        case .aurora, .kintsugi, .reef, .risograph, .cassette, .sakura, .observatory, .metro, .cathedral, .matcha:
+            if let motif = IllustratedMotif(theme.id) {
+                IllustratedMark(motif: motif, vendor: vendor, state: state, light: isLight,
+                                darkSurface: onDark || (!onLight && theme.scheme == .dark),
+                                secondFrame: Int(t * 2) % 2 == 1)
+            }
         }
     }
 

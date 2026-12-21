@@ -4,17 +4,30 @@ import NotchCore
 struct SettingsAppearance: View {
     @ObservedObject var settings: AppSettings
     var searchAnchor: String?
+    @State private var target = AppearanceTarget.app
     @State private var rowOrder = false
     @State private var cardOrder = false
     private let rowSwitches: [RowPart] = [.model, .effort, .activity, .branch, .runningTime, .context, .cost]
+
+    init(settings: AppSettings, searchAnchor: String? = nil) {
+        self.settings = settings
+        self.searchAnchor = searchAnchor
+        _target = State(initialValue: searchAnchor.flatMap(AppearanceTarget.matching) ?? .app)
+    }
 
     var body: some View {
         ScrollViewReader { reader in
             form
                 .task(id: searchAnchor) {
                     guard let searchAnchor else { return }
-                    await Task.yield()
-                    reader.scrollTo(anchor(for: searchAnchor), anchor: .top)
+                    if let destination = AppearanceTarget.matching(searchAnchor) {
+                        target = destination
+                        await Task.yield()
+                        reader.scrollTo(SettingsText.theme, anchor: .top)
+                    } else {
+                        await Task.yield()
+                        reader.scrollTo(anchor(for: searchAnchor), anchor: .top)
+                    }
                 }
         }
         .sheet(isPresented: $rowOrder) { SettingsOrderSheet(title: SettingsText.orderTitle, parts: $settings.rowParts) }
@@ -22,10 +35,8 @@ struct SettingsAppearance: View {
     }
 
     private func anchor(for term: String) -> String {
-        if term == WidgetMenuText.style || term == WidgetMenuText.size { return WidgetMenuText.title }
         if term == SettingsText.markSize { return SettingsText.marks }
         if term == Loc.t("Detail level", "Подробность") { return SettingsText.presetHelp }
-        if term == SettingsText.theme || ThemeID.allCases.contains(where: { SettingsText.theme($0) == term }) { return SettingsText.theme }
         if RowPart.allCases.contains(where: { SettingsText.name($0.rawValue) == term }) { return SettingsText.inRow }
         if CardTab.allCases.contains(where: { SettingsText.name($0.rawValue) == term }) { return SettingsText.card }
         return term
@@ -34,37 +45,30 @@ struct SettingsAppearance: View {
     private var form: some View {
         Form {
             Section {
-                SettingsLivePreview(settings: settings).listRowInsets(EdgeInsets())
+                AppearanceTargets(settings: settings, target: $target).id(SettingsText.theme)
+                SettingsLivePreview(settings: settings, target: target)
+                SettingsStyleBar(settings: settings, target: target)
+                if target == .island {
+                    Toggle(isOn: $settings.islandPreview) {
+                        SettingsLabel(SettingsText.islandPreview,
+                            hint: Loc.t("Hover over the notch or the agent icons. The style also applies to completion notices.",
+                                        "Наведите курсор на чёлку или значки агентов. Этот же стиль используется для уведомлений о завершении."))
+                    }.toggleStyle(.switch)
+                } else if target == .widget {
+                    Toggle(isOn: $settings.widget.enabled) {
+                        SettingsLabel(WidgetMenuText.title, hint: WidgetMenuText.help)
+                    }.toggleStyle(.switch)
+                    Picker(WidgetMenuText.size, selection: $settings.widget.size) {
+                        ForEach(WidgetSize.allCases, id: \.self) { Text(WidgetMenuText.size($0)).tag($0) }
+                    }.pickerStyle(.segmented)
+                }
+                SettingsThemePicker(settings: settings, target: target)
+            }
+            Section {
                 Toggle(isOn: $settings.showPanorama) {
                     SettingsLabel(SettingsText.panorama, hint: SettingsText.panoramaHelp)
                 }.toggleStyle(.switch).id(SettingsText.panorama)
-                Toggle(isOn: $settings.islandPreview) {
-                    SettingsLabel(SettingsText.islandPreview, hint: Loc.t("Point at the menu bar agents to see who needs you.",
-                        "Наведите курсор на агентов в строке меню, чтобы узнать, кто ждёт ответа."))
-                }.toggleStyle(.switch).id(SettingsText.islandPreview)
                 SettingsPresetPicker(settings: settings).id(SettingsText.presetHelp)
-            }
-            Section {
-                SettingsThemePicker(settings: settings).id(SettingsText.theme)
-            } header: {
-                HStack {
-                    Text(SettingsText.theme)
-                    Spacer()
-                    Text(SettingsText.theme(settings.theme)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Section(WidgetMenuText.title) {
-                Toggle(isOn: $settings.widget.enabled) {
-                    SettingsLabel(WidgetMenuText.title, hint: WidgetMenuText.help)
-                }.toggleStyle(.switch).id(WidgetMenuText.title)
-                Picker(WidgetMenuText.size, selection: $settings.widget.size) {
-                    ForEach(WidgetSize.allCases, id: \.self) { Text(WidgetMenuText.size($0)).tag($0) }
-                }.pickerStyle(.segmented)
-                Picker(WidgetMenuText.style, selection: $settings.widget.style) {
-                    Text(WidgetMenuText.followTheme).tag(ThemeID?.none)
-                    Divider()
-                    ForEach(ThemeID.allCases, id: \.self) { Text(SettingsText.theme($0)).tag(ThemeID?.some($0)) }
-                }
             }
             Section(SettingsText.marks) {
                 HStack(spacing: 10) {
@@ -201,10 +205,13 @@ struct SettingsThemeMarkCard: View {
 /// The real wing and list, fed a made-up scene, so every switch shows its effect at once.
 struct SettingsLivePreview: View {
     @ObservedObject var settings: AppSettings
+    let target: AppearanceTarget
     @StateObject private var store: Store
+    @StateObject private var widget = WidgetModel()
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, target: AppearanceTarget) {
         self.settings = settings
+        self.target = target
         _store = StateObject(wrappedValue: {
             let store = Store(settings: settings)
             // Recent start times, so «Время работы» has something to show.
@@ -225,7 +232,35 @@ struct SettingsLivePreview: View {
         }())
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if target == .island {
+            SettingsIslandPreview().environmentObject(settings)
+        } else {
+            live
+        }
+    }
+
+    private var live: some View {
+        VStack(spacing: 5) {
+            if target == .widget {
+                DesktopWidgetView(store: store, model: widget)
+                    .fixedSize()
+                    .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                    .padding(.vertical, 16)
+            } else {
+                list
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(SettingsLandscape())
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .environmentObject(settings)
+        .environmentObject(store.usage)
+    }
+
+    private var list: some View {
         VStack(spacing: 5) {
             WingView(layout: store.layout)
                 .padding(.horizontal, 14).frame(height: 22).frame(minWidth: 148)
@@ -236,13 +271,6 @@ struct SettingsLivePreview: View {
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
                 .padding(.bottom, 15)
         }
-        .frame(maxWidth: .infinity)
-        .background(SettingsLandscape())
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .environmentObject(settings)
-        .environmentObject(store.usage)
     }
 }
 

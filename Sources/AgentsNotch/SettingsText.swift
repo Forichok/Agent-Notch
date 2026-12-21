@@ -10,6 +10,10 @@ enum SettingsText {
     static var presetHelp: String { Loc.t("A preset sets up the row, the list, limits and the card at once.", "Пресет сразу настраивает строку, список, лимиты и карточку.") }
     static var own: String { Loc.t("Custom", "Своё") }
     static var theme: String { Loc.t("Theme", "Тема") }
+    static var island: String { Loc.t("Notch", "Чёлка") }
+    static var islandStyle: String { Loc.t("Notch style", "Стиль чёлки") }
+    static var followApp: String { Loc.t("Match the app", "Как в приложении") }
+    static var blackIsland: String { Loc.t("Classic black", "Классический чёрный") }
     static var islandPreview: String { Loc.t("Preview on hover", "Сводка при наведении") }
     static var workAlerts: String { Loc.t("Activity alerts", "Сигналы о проблемах") }
     static var panorama: String { Loc.t("Project harbor", "Гавань проектов") }
@@ -34,6 +38,16 @@ enum SettingsText {
         case .wasteland: Loc.t("Wasteland", "Пустошь")
         case .pixel: Loc.t("Pixel", "Пиксель")
         case .ducks: Loc.t("Rubber Ducks", "Уточки")
+        case .aurora: Loc.t("Northern Lights", "Северное сияние")
+        case .kintsugi: Loc.t("Kintsugi", "Кинцуги")
+        case .reef: Loc.t("Coral Reef", "Коралловый риф")
+        case .risograph: Loc.t("Risograph", "Ризограф")
+        case .cassette: Loc.t("Cassette", "Кассета")
+        case .sakura: Loc.t("Sakura", "Сакура")
+        case .observatory: Loc.t("Observatory", "Обсерватория")
+        case .metro: Loc.t("Metro", "Метро")
+        case .cathedral: Loc.t("Stained Glass", "Витраж")
+        case .matcha: Loc.t("Matcha", "Матча")
         }
     }
     static var markSize: String { Loc.t("Icon size", "Размер значков") }

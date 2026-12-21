@@ -59,6 +59,16 @@ struct Theme {
         case .wasteland: wasteland
         case .pixel: pixel
         case .ducks: ducks
+        case .aurora: aurora
+        case .kintsugi: kintsugi
+        case .reef: reef
+        case .risograph: risograph
+        case .cassette: cassette
+        case .sakura: sakura
+        case .observatory: observatory
+        case .metro: metro
+        case .cathedral: cathedral
+        case .matcha: matcha
         }
     }
 }
@@ -296,9 +306,9 @@ extension View {
     }
 
     /// The panel body of the theme: its surface, rim and corner radius.
-    func themeSurface(_ theme: Theme, radius: CGFloat? = nil) -> some View {
+    func themeSurface(_ theme: Theme, radius: CGFloat? = nil, artwork: ThemeArtwork = .panel) -> some View {
         let r = radius ?? theme.radius
-        return background(ThemeSurface(theme: theme, radius: r))
+        return background(ThemeSurface(theme: theme, radius: r, artwork: artwork))
             .clipShape(theme.id == .pixel ? AnyShape(SteppedRect(step: 4)) : AnyShape(RoundedRectangle(cornerRadius: r, style: theme.cornerStyle)))
             .overlay(ThemeRim(theme: theme, radius: r))
     }
@@ -312,6 +322,7 @@ extension EnvironmentValues {
 struct ThemeSurface: View {
     let theme: Theme
     let radius: CGFloat
+    var artwork: ThemeArtwork = .panel
     @Environment(\.themeSnapshot) private var snapshot
 
     var body: some View {
@@ -457,6 +468,8 @@ struct ThemeSurface: View {
                 shape.fill(AngularGradient(colors: Theme.holoColors.map { $0.opacity(0.1) }, center: UnitPoint(x: 0.8, y: 0.1)))
                 shape.fill(LinearGradient(colors: [.clear, .white.opacity(0.07), .clear], startPoint: UnitPoint(x: 0.2, y: 0), endPoint: UnitPoint(x: 0.6, y: 0.5)))
             }
+        case .aurora, .kintsugi, .reef, .risograph, .cassette, .sakura, .observatory, .metro, .cathedral, .matcha:
+            ThemeIllustration(id: theme.id, artwork: artwork).equatable()
         }
     }
 }
@@ -592,6 +605,41 @@ struct ThemeRim: View {
             }
         case .hologram:
             shape.strokeBorder(AngularGradient(colors: Theme.holoColors, center: .center), lineWidth: 1.2).opacity(0.85)
+        case .aurora:
+            shape.strokeBorder(LinearGradient(colors: [pigment(0x88FFDB), pigment(0x347980), pigment(0xBC9CFD)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+        case .kintsugi:
+            shape.strokeBorder(LinearGradient(colors: [pigment(0x80562B), pigment(0xFFE599), pigment(0x825426), pigment(0xEDBD62)],
+                                              startPoint: .leading, endPoint: .trailing), lineWidth: 1)
+        case .reef:
+            shape.strokeBorder(LinearGradient(colors: [pigment(0xA3FFFF), pigment(0x31B0BD, 0.3), pigment(0x0B5B7A)],
+                                              startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
+        case .risograph:
+            ZStack {
+                shape.strokeBorder(pigment(0x203DAB), lineWidth: 1.4)
+                shape.inset(by: 1.4).strokeBorder(pigment(0xF84C55, 0.6), lineWidth: 0.6)
+            }
+        case .cassette:
+            ZStack {
+                shape.strokeBorder(pigment(0x120E0C), lineWidth: 1.5)
+                shape.inset(by: 1.5).strokeBorder(pigment(0xFBDFAB, 0.45), lineWidth: 0.7)
+            }
+        case .sakura:
+            shape.strokeBorder(pigment(0xBE4770, 0.45), lineWidth: 0.8)
+        case .observatory:
+            ZStack {
+                shape.strokeBorder(pigment(0xC5AC79, 0.8), lineWidth: 0.8)
+                shape.inset(by: 2.5).strokeBorder(pigment(0xF6DBA5, 0.45), style: StrokeStyle(lineWidth: 0.6, dash: [1, 4]))
+            }
+        case .metro:
+            shape.strokeBorder(pigment(0x102B43), lineWidth: 1.4)
+        case .cathedral:
+            ZStack {
+                shape.strokeBorder(pigment(0x100A20), lineWidth: 2.2)
+                shape.inset(by: 2.2).strokeBorder(pigment(0xFFE9AC, 0.52), lineWidth: 0.8)
+            }
+        case .matcha:
+            shape.strokeBorder(pigment(0x346039, 0.55), lineWidth: 0.8)
         }
     }
 }

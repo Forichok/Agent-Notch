@@ -5,6 +5,8 @@ import NotchCore
 struct IslandSummary: Equatable {
     let title: String
     let project: String
+    let vendor: Vendor
+    let isLight: Bool
     let state: AgentState
     let counts: [AgentState: Int]
 
@@ -13,67 +15,117 @@ struct IslandSummary: Equatable {
         guard let agent = live.first(where: { $0.state == .waiting && $0.hasPendingAsk })
             ?? live.min(by: { $0.state < $1.state }) else { return nil }
         title = useBranch ? agent.branch ?? agent.vendor.title : agent.vendor.title
+        vendor = agent.vendor
+        isLight = agent.isLight
         project = agent.project
         state = agent.state
         counts = Dictionary(grouping: live, by: \.state).mapValues(\.count)
     }
 }
 
+/// A slim black lip connects even the light paper and metal finishes to the camera.
+struct IslandSkin: ViewModifier {
+    let theme: Theme?
+    var artwork: ThemeArtwork = .islandMuted
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let theme {
+            content
+                .themeSurface(theme, radius: min(15.5, max(9, theme.radius)), artwork: artwork)
+                .themed(theme)
+                .padding(1.5)
+                .background(.black, in: RoundedRectangle(cornerRadius: 17))
+        } else {
+            content.padding(1.5).background(.black, in: RoundedRectangle(cornerRadius: 17))
+                .themed(.terminal)
+        }
+    }
+}
+
 struct IslandPreview: View {
     let summary: IslandSummary
+    @EnvironmentObject private var settings: AppSettings
+    private var theme: Theme? { settings.islandTheme }
 
-    private func signal(_ state: AgentState) -> (symbol: String, label: String) {
+    static func signal(_ state: AgentState) -> (symbol: String, label: String, role: InkRole) {
         switch state {
-        case .working: ("waveform", Loc.t("Working", "В работе"))
-        case .waiting: ("bell.fill", Loc.t("Waiting for you", "Ждёт ответа"))
-        case .error: ("exclamationmark.triangle.fill", Loc.t("Error", "Ошибка"))
-        case .done: ("checkmark", Loc.t("Done", "Готово"))
+        case .working: ("waveform", Loc.t("Working", "В работе"), .working)
+        case .waiting: ("bell.fill", Loc.t("Waiting for you", "Ждёт ответа"), .waiting)
+        case .error: ("exclamationmark.triangle.fill", Loc.t("Error", "Ошибка"), .error)
+        case .done: ("checkmark", Loc.t("Done", "Готово"), .working)
         }
     }
 
+    private func color(_ state: AgentState) -> Color {
+        theme?.color(Self.signal(state).role) ?? state.color
+    }
+
+    /// The full illustration lives at 62–80% of the width. Multiple counts need that space.
+    private var showsIllustration: Bool {
+        guard let theme, IllustratedMotif(theme.id) != nil else { return false }
+        return summary.counts.count == 1 && (summary.counts.values.first ?? 0) < 100
+    }
+
     var body: some View {
-        let primary = signal(summary.state)
+        let primary = Self.signal(summary.state)
+        let accent = color(summary.state)
         HStack(spacing: 10) {
-            Image(systemName: primary.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(summary.state.color)
-                .frame(width: 31, height: 31)
-                .background(summary.state.color.opacity(0.16), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summary.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                HStack(spacing: 5) {
-                    Text(primary.label).foregroundStyle(summary.state.color).fixedSize()
-                    Text(summary.project).foregroundStyle(Color(white: 0.69))
+            Group {
+                if theme?.id.hasMark == true || settings.vendorIcons[summary.vendor] != .auto {
+                    ResolvedVendorMark(vendor: summary.vendor, state: summary.state, isLight: summary.isLight,
+                                       size: 22, icon: settings.islandIcon(summary.vendor))
+                } else {
+                    Image(systemName: primary.symbol)
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(accent)
                 }
-                .font(.system(size: 11))
+            }
+            .frame(width: 31, height: 31)
+            .background(accent.opacity(theme == nil ? 0.16 : 0.11), in: Circle())
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.title).font(.system(size: 12.5, weight: .semibold, design: theme?.design ?? .default))
+                    .foregroundStyle(Ink.strong)
+                HStack(spacing: 5) {
+                    Text(primary.label).foregroundStyle(accent).fixedSize()
+                    Text(summary.project).foregroundStyle(theme?.color(.secondary) ?? Color(white: 0.69))
+                }
+                .font(.system(size: 11.5, weight: .medium))
             }
             .truncationMode(.middle)
+            .frame(maxWidth: showsIllustration ? 158 : .infinity, alignment: .leading)
             Spacer(minLength: 0)
             if summary.counts.values.reduce(0, +) > 1 {
-                HStack(spacing: 9) {
-                    ForEach([AgentState.working, .waiting, .error], id: \.self) { state in
-                        if let count = summary.counts[state] {
-                            HStack(spacing: 3) {
-                                Image(systemName: signal(state).symbol)
-                                    .symbolRenderingMode(.monochrome)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(state.color)
-                                Text("\(count)").monospacedDigit()
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(signal(state).label + " " + String(count))
-                        }
-                    }
-                }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(white: 0.93))
-                .fixedSize()
+                totals
             }
         }
         .lineLimit(1)
-        .padding(.horizontal, 15)
-        .frame(width: 352, height: 54)
+        .padding(.horizontal, 13.5)
+        .frame(width: 349, height: 51)
+        .modifier(IslandSkin(theme: theme, artwork: showsIllustration ? .island : .islandMuted))
+    }
+
+    private var totals: some View {
+        HStack(spacing: 8) {
+            ForEach([AgentState.working, .waiting, .error], id: \.self) { state in
+                if let count = summary.counts[state] {
+                    let signal = Self.signal(state)
+                    HStack(spacing: 3) {
+                        Image(systemName: signal.symbol)
+                            .symbolRenderingMode(.monochrome)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(color(state))
+                        Text("\(count)").monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(signal.label + " " + String(count))
+                }
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(Ink.strong)
+        .fixedSize()
+        .padding(.horizontal, theme == nil ? 0 : 8).padding(.vertical, 5)
+        .background(theme?.color(.option) ?? .clear, in: Capsule())
     }
 }
 
