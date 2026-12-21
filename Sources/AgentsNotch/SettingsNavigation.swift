@@ -52,7 +52,7 @@ extension SettingsSection {
     var searchTerms: [String] {
         switch self {
         case .appearance:
-            [SettingsText.theme, SettingsText.panorama, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
+            [SettingsText.theme, SettingsText.panorama, SettingsText.islandPreview, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
              WidgetMenuText.title, WidgetMenuText.style, WidgetMenuText.size, SettingsText.markSize, Loc.t("Detail level", "Подробность"), SettingsText.presetHelp] + ThemeID.allCases.map(SettingsText.theme)
                 + RowPart.allCases.map { SettingsText.name($0.rawValue) }
                 + CardTab.allCases.map { SettingsText.name($0.rawValue) }
@@ -61,7 +61,7 @@ extension SettingsSection {
              SettingsText.showFinished, SettingsText.finished, SettingsText.wing, SettingsText.wingContent, SettingsText.maxMarks,
              SettingsText.grouping, SettingsText.separate, SettingsText.vendors, SettingsText.claude, SettingsText.codex, SettingsText.glm]
         case .requests:
-            [SettingsText.keys, SettingsText.answer, SettingsText.openRequest, Loc.t("Hotkeys", "Хоткеи"),
+            [SettingsText.keys, SettingsText.workAlerts, SettingsText.name("commands.key"), SettingsText.answer, SettingsText.openRequest, Loc.t("Hotkeys", "Хоткеи"),
              SettingsText.name("allow"), SettingsText.name("deny"), SettingsText.name("list.key"), SettingsText.name("vault.key")]
         case .sounds:
             [Loc.t("Sound library", "Библиотека звуков"), Loc.t("My sounds", "Свои звуки"), Loc.t("Volume", "Громкость"), Loc.t("Import audio", "Импорт звуков"),

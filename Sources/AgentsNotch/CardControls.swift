@@ -50,19 +50,41 @@ struct CardTime: View {
 struct CardExcerpt: View {
     let value: String
     var lines = 3
+    var webLinks = false
     @State private var expanded = false
     @State private var clipped = false
 
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private var displayedText: Text {
+        guard webLinks else { return Text(value) }
+        var attributed = (try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(value)
+        let plain = String(attributed.characters)
+        let range = NSRange(plain.startIndex..., in: plain)
+        for match in Self.detector?.matches(in: plain, range: range) ?? [] {
+            guard let url = match.url, let bounds = Range(match.range, in: plain),
+                  let bounds = Range(bounds, in: attributed), attributed[bounds].link == nil else { continue }
+            attributed[bounds].link = url
+        }
+        // Only web destinations from a transcript are interactive on this surface.
+        for run in attributed.runs {
+            if let url = run.link, !["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+                attributed[run.range].link = nil
+            }
+        }
+        return Text(attributed)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).lineLimit(expanded ? nil : lines).fixedSize(horizontal: false, vertical: true)
+            displayedText.lineLimit(expanded ? nil : lines).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay {
                     if !expanded {
                         GeometryReader { shown in
                             // Just one extra line answers whether the preview was cut.
-                            Text(value).lineLimit(lines + 1).fixedSize(horizontal: false, vertical: true)
+                            displayedText.lineLimit(lines + 1).fixedSize(horizontal: false, vertical: true)
                                 .frame(width: shown.size.width, alignment: .leading).hidden()
                                 .background(GeometryReader { full in
                                     Color.clear.preference(key: CardClipped.self, value: full.size.height > shown.size.height + 1)

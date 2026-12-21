@@ -10,6 +10,8 @@ enum SettingsText {
     static var presetHelp: String { Loc.t("A preset sets up the row, the list, limits and the card at once.", "Пресет сразу настраивает строку, список, лимиты и карточку.") }
     static var own: String { Loc.t("Custom", "Своё") }
     static var theme: String { Loc.t("Theme", "Тема") }
+    static var islandPreview: String { Loc.t("Preview on hover", "Сводка при наведении") }
+    static var workAlerts: String { Loc.t("Activity alerts", "Сигналы о проблемах") }
     static var panorama: String { Loc.t("Project harbor", "Гавань проектов") }
     static var panoramaHelp: String {
         Loc.t("Click a house to focus on a project. Requests stay visible. Medium and large widgets support the harbor in Midnight, Pixel and Terminal.",
@@ -160,7 +162,7 @@ enum SettingsText {
         "attention": "Сначала ждущие", "recent": "Сначала новые", "name": "По имени",
         "auto": "Авто", "expanded": "Все", "collapsed": "Свёрнуты", "hidden": "Не показывать",
         "short": "5 часов", "weekly": "Неделя",
-        "allow": "Разрешить", "deny": "Отклонить", "list.key": "Открыть список", "vault.key": "Вставить промпт", "vault": "Промпты и скиллы",
+        "allow": "Разрешить", "deny": "Отклонить", "list.key": "Открыть список", "vault.key": "Вставить промпт", "commands.key": "Команды и итоги дня", "vault": "Промпты и скиллы",
         "statusMark": "Значок", "title": "Название", "model": "Модель", "effort": "Режим размышлений", "worktree": "Папка и ветка",
         "activity": "Что агент делает сейчас", "runningTime": "Время работы", "context": "Контекст", "cost": "Стоимость",
         "done": "Сделано", "remaining": "Осталось", "files": "Файлы", "log": "Лог", "prompts": "Запросы", "commands": "Команды и тесты",
@@ -178,7 +180,7 @@ enum SettingsText {
         "attention": "Waiting first", "recent": "Newest first", "name": "By name",
         "auto": "Auto", "expanded": "All", "collapsed": "Collapsed", "hidden": "Hidden",
         "short": "5 hours", "weekly": "Week",
-        "allow": "Allow", "deny": "Deny", "list.key": "Open the list", "vault.key": "Insert a prompt", "vault": "Prompts & skills",
+        "allow": "Allow", "deny": "Deny", "list.key": "Open the list", "vault.key": "Insert a prompt", "commands.key": "Commands and daily report", "vault": "Prompts & skills",
         "statusMark": "Icon", "title": "Name", "model": "Model", "effort": "Thinking mode", "worktree": "Folder and branch",
         "activity": "What the agent is doing", "runningTime": "Running time", "context": "Context", "cost": "Cost",
         "done": "Done", "remaining": "Remaining", "files": "Files", "log": "Log", "prompts": "Prompts", "commands": "Commands and tests",

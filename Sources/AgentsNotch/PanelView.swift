@@ -32,7 +32,7 @@ struct PanelView: View {
         let agents = PanelActivity.visible(projects, hideChildren: hidden)
         let pending = store.hooks.pending.sorted { $0.delivery == .waiting && $1.delivery != .waiting }
         let panorama = settings.showPanorama && pending.isEmpty
-        let focused = panorama ? projects.first { $0.id == project } : nil
+        let focused = pending.isEmpty ? projects.first { $0.id == project } : nil
         let counts = focused.map { PanelActivity.visible([$0], hideChildren: hidden) } ?? agents
         let listing = PanelListing(projects: settings.listSections(projects), scope: scope, query: query,
                                    pinned: pending.map(\.event.agentKey), hideChildren: hidden, focus: focused?.id)
@@ -40,6 +40,9 @@ struct PanelView: View {
         let list = VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 1).id("list-start")
             requests(listing, pending: pending, multi: projects.count > 1, target: target?.id)
+            if !searching && pending.isEmpty && (history || (scope == .all && project == nil)) {
+                DeskBanner(desk: store.desk, history: history, open: actions.openDesk)
+            }
             if history {
                 PanelHistory(history: store.activity.history, agents: agents, select: store.select)
             } else {
@@ -120,6 +123,16 @@ struct PanelView: View {
             if unread && history && active { store.activity.markRead() }
         }
         .onChange(of: store.listJump) { _, _ in history = false }
+        .onChange(of: store.destination) { _, destination in
+            guard let destination else { return }
+            if searching { actions.focusSearch(false) }
+            searching = false
+            reset()
+            scope = destination.scope
+            project = destination.project
+            usage.selectedVendor = destination.limits
+            store.destination = nil
+        }
         .onChange(of: pending.first?.ticket) { _, ticket in
             if ticket != nil { history = false }
         }

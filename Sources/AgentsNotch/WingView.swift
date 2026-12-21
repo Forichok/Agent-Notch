@@ -74,3 +74,47 @@ private struct WingStatusMark: View {
         ResolvedVendorMark(vendor: mark.vendor, state: mark.state, isLight: mark.light, size: size, onDark: true)
     }
 }
+
+/// A send may be a hand-back. Its neutral blue tick never promises delivery or approval.
+struct WingSignal {
+    private var last: [Int: AnswerDelivery]?
+
+    mutating func update(_ pending: [PendingAsk]) -> NSColor? {
+        let next = Dictionary(pending.map { ($0.ticket, $0.delivery) }, uniquingKeysWith: { _, latest in latest })
+        defer { last = next }
+        guard let last else { return nil }
+        let changes = next.filter { last[$0.key] != $0.value }.values
+        if changes.contains(.notDelivered) { return .systemRed }
+        if changes.contains(.waiting) { return .systemOrange }
+        if changes.contains(.sent) { return .systemTeal }
+        return nil
+    }
+}
+
+extension ClickHost {
+    /// An independent layer keeps the marks and the click target stationary during the pulse.
+    func pulse(_ color: NSColor) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return }
+        let line = CAGradientLayer()
+        let ink = color.usingColorSpace(.sRGB) ?? color
+        line.colors = [ink.withAlphaComponent(0).cgColor, ink.cgColor, ink.withAlphaComponent(0).cgColor]
+        line.startPoint = CGPoint(x: 0, y: 0.5)
+        line.endPoint = CGPoint(x: 1, y: 0.5)
+        line.frame = CGRect(x: 3, y: isFlipped ? bounds.height - 4 : 2, width: max(1, bounds.width - 6), height: 2)
+        line.shadowColor = ink.cgColor
+        line.shadowOffset = .zero
+        line.shadowRadius = 3
+        line.shadowOpacity = 0.65
+        let pulse = CAKeyframeAnimation(keyPath: "opacity")
+        pulse.values = [0, 1, 0]
+        pulse.keyTimes = [0, 0.22, 1]
+        pulse.duration = 0.85
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { line.removeFromSuperlayer() }
+        line.opacity = 0
+        layer.addSublayer(line)
+        line.add(pulse, forKey: "signal")
+        CATransaction.commit()
+    }
+}

@@ -8,7 +8,7 @@ enum TitleSource: String, Codable, CaseIterable { case session, firstPrompt, bra
 typealias RowSort = SessionSort
 typealias SubagentTree = SessionTreeMode
 typealias LimitWindow = LimitPeriod
-enum ShortcutAction: String, CaseIterable { case allow, deny, list, vault }
+enum ShortcutAction: String, CaseIterable { case allow, deny, list, vault, commands }
 
 /// Defaults are the «Подробно» preset; marks default to app logos with a status dot.
 struct AppearancePrefs: Codable, Equatable {
@@ -74,6 +74,7 @@ struct ShortcutPrefs: Codable, Equatable {
     var deny: NotchCore.KeyboardShortcut = .deny
     var list: NotchCore.KeyboardShortcut = .list
     var vault: NotchCore.KeyboardShortcut = .vault
+    var commands = NotchCore.KeyboardShortcut(keyCode: 40, modifiers: [.control, .option])
 
     init() {}
     /// Settings saved before the prompt vault have no `vault` key: keep the other three and add the default.
@@ -83,11 +84,21 @@ struct ShortcutPrefs: Codable, Equatable {
         deny = try c.decode(NotchCore.KeyboardShortcut.self, forKey: .deny)
         list = try c.decode(NotchCore.KeyboardShortcut.self, forKey: .list)
         vault = try c.decodeIfPresent(NotchCore.KeyboardShortcut.self, forKey: .vault) ?? .vault
+        if let configured = try c.decodeIfPresent(NotchCore.KeyboardShortcut.self, forKey: .commands) {
+            commands = configured
+        } else {
+            // An existing custom binding always wins over a newly introduced default.
+            let others = [allow, deny, list, vault]
+            for key: UInt32 in [40, 2, 4, 38, 3] {
+                let candidate = NotchCore.KeyboardShortcut(keyCode: key, modifiers: [.control, .option])
+                if !others.contains(candidate) { commands = candidate; break }
+            }
+        }
     }
 
     subscript(_ action: ShortcutAction) -> NotchCore.KeyboardShortcut {
-        get { switch action { case .allow: allow; case .deny: deny; case .list: list; case .vault: vault } }
-        set { switch action { case .allow: allow = newValue; case .deny: deny = newValue; case .list: list = newValue; case .vault: vault = newValue } }
+        get { switch action { case .allow: allow; case .deny: deny; case .list: list; case .vault: vault; case .commands: commands } }
+        set { switch action { case .allow: allow = newValue; case .deny: deny = newValue; case .list: list = newValue; case .vault: vault = newValue; case .commands: commands = newValue } }
     }
     var isValid: Bool {
         let values = ShortcutAction.allCases.map { self[$0] }

@@ -20,6 +20,7 @@ final class CardPanel {
     private let current: () -> Agent.ID?
     private let clear: () -> Void
     /// The list may slide over to make room; the widget stays where it was put and the card takes the free side.
+    private var contentHeight: CGFloat = 480
     private let movesList: Bool
 
     init(store: Store, list: NSPanel, settings: AppSettings? = nil, selection: AnyPublisher<Agent.ID?, Never>? = nil,
@@ -39,26 +40,39 @@ final class CardPanel {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         model.readsUsage = { settings.cardBlockShown(.contextCost) }
-        panel.contentView = NSHostingView(rootView: LiveCardView(model: model, settings: settings, widget: !movesList) { [weak store] in store?.open($0) })
+        panel.contentView = NSHostingView(rootView: LiveCardView(model: model, settings: settings, widget: !movesList, onHeight: { [weak self] height in
+            guard let self, height > 0 else { return }
+            let next = min(480, ceil(height))
+            guard next != self.contentHeight else { return }
+            self.contentHeight = next
+            if let list = self.list, self.panel.isVisible { self.place(nextTo: list) }
+        }) { [weak store] in store?.open($0) })
         self.selection = (selection ?? store.$selected.eraseToAnyPublisher()).receive(on: RunLoop.main).sink { [weak self] id in
             self?.apply(id, retry: true)
         }
         updates = store.objectWillChange.receive(on: RunLoop.main).sink { [weak self, weak store] _ in
-            guard let self, let id = self.model.agent?.id, let agent = store?.shown.first(where: { $0.id == id }) else { return }
-            self.model.update(agent)
+            guard let self, let id = self.model.agent?.id, let agents = store?.shown, let agent = agents.first(where: { $0.id == id }) else { return }
+            self.model.update(agent, children: Self.children(of: agent, in: agents))
+        }
+    }
+
+    private static func children(of agent: Agent, in agents: [Agent]) -> [Agent] {
+        agents.filter { $0.parentId == agent.id && $0.id != agent.id }.sorted {
+            ($0.state, $0.startedAt, $0.id) < ($1.state, $1.startedAt, $1.id)
         }
     }
 
     /// A select can land a tick before the list is on screen (the toast opens both): look once more before closing.
     private func apply(_ id: Agent.ID?, retry: Bool) {
         guard let store, let list else { close(); return }
-        guard let id, let agent = store.shown.first(where: { $0.id == id }) else { close(); return }
+        let agents = store.shown
+        guard let id, let agent = agents.first(where: { $0.id == id }) ?? store.desk.archivedResult(id, settings: store.settings) else { close(); return }
         guard list.isVisible else {
             if retry { DispatchQueue.main.async { [weak self] in self?.apply(self?.current(), retry: false) } } else { close() }
             return
         }
         let changed = !panel.isVisible || model.agent?.id != agent.id
-        model.show(agent)
+        model.show(agent, children: Self.children(of: agent, in: agents))
         place(nextTo: list)
         panel.orderFrontRegardless()
         if changed { SoundPlayer.shared.play(.cardOpened, settings: store.settings) }
@@ -72,7 +86,7 @@ final class CardPanel {
         let screen = list.screen ?? NSScreen.main
         var listFrame = list.frame
         if !movesList, let visible = screen?.visibleFrame {
-            let height = min(480, max(1, listFrame.maxY - visible.minY - 8))
+            let height = min(contentHeight, max(1, listFrame.maxY - visible.minY - 8))
             let right = listFrame.maxX + gap
             let x = right + width <= visible.maxX - 8 ? right : max(visible.minX + 8, listFrame.minX - gap - width)
             let y = max(visible.minY + 8, min(listFrame.maxY - height, visible.maxY - height))
@@ -85,7 +99,7 @@ final class CardPanel {
             if listFrame != list.frame { list.setFrame(listFrame, display: true) }
         }
         let available = screen.map { listFrame.maxY - $0.visibleFrame.minY - 8 } ?? 480
-        let height = min(480, max(1, available))
+        let height = min(contentHeight, max(1, available))
         panel.setFrame(NSRect(x: listFrame.maxX + gap, y: listFrame.maxY - height, width: width, height: height), display: true)
     }
 

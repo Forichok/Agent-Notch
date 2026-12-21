@@ -57,6 +57,7 @@ struct DetailChecks {
             ["type": "session_meta", "timestamp": "2026-10-13T10:00:00Z",
              "payload": ["cwd": "/repo", "git": ["branch": "dev"]]],
             ["type": "turn_context", "payload": ["model": "gpt-6.1-sol", "effort": "high"]],
+            ["type": "event_msg", "payload": ["type": "user_message", "message": "A private prompt"]],
             try call("p", "update_plan", ["plan": [["step": "build", "status": "completed"]]]),
             item(["type": "custom_tool_call", "call_id": "a", "name": "apply_patch",
                   "input": "*** Begin Patch\n*** Update File: a.swift\n@@\n-old\n+new\n+extra\n*** Add File: b.swift\n+one\n*** Delete File: c.swift\n*** End Patch"]),
@@ -65,6 +66,11 @@ struct DetailChecks {
             ["type": "event_msg", "payload": ["type": "agent_message", "message": "готово"]]
         ]) { path in
             let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .codex, agentId: nil))
+            let activity = try XCTUnwrap(DetailReader.activity(path: path, vendor: .codex))
+            XCTAssertTrue(activity.prompts.isEmpty)
+            XCTAssertNil(activity.startPrompt)
+            XCTAssertEqual(activity.files, d.files)
+            XCTAssertEqual(activity.commands, d.commands)
             XCTAssertEqual(d.plan, [PlanItem(text: "build", status: .done)])
             XCTAssertEqual(d.files.first(where: { $0.path == "a.swift" })?.added, 2)
             XCTAssertEqual(d.files.first(where: { $0.path == "a.swift" })?.removed, 1)

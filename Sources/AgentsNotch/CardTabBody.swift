@@ -30,7 +30,8 @@ struct CardTabBody: View {
                                 Spacer()
                                 CardCopyButton(value: message, label: Loc.t("Copy message", "Скопировать сообщение"))
                             }
-                            CardExcerpt(value: message, lines: 5).lineSpacing(2)
+                            CardExcerpt(value: message, lines: 5, webLinks: true)
+                                .lineSpacing(2).tint(theme.color(.accent))
                         }
                     }
                     if hasCommands { commands(limit: 5) }

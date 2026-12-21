@@ -58,6 +58,19 @@ Shortcuts only answer the oldest request after it has been fully in view for hal
 
 ZCode opens its own permission window at the same time as the notch shows the request: answer in either place, the first answer counts. For GLM the notch takes permissions only; questions and plans stay in ZCode's window.
 
+## Quick search and daily replay
+
+Press **⌃⌥K** or click Agent Notch in the list. Switch tabs with ⌘1 through ⌘4. You can change the global shortcut in Settings.
+
+- **Search** accepts queries like `waiting for me`, `errors hexhaven` and `done today`. Use the arrows and Return to open a result. Click its star to pin it. To start a new agent, choose the client and folder, click Open in Terminal and type the task there.
+- **Catch up** shows results and status changes. Mark them as read to start a new interval. Requests stay visible until answered.
+- **Alerts** flags repeated command failures, overlapping file edits, long pauses and context pressure. A usage forecast appears when the reset time and consumption rate are known.
+- **My day** shows how many agents worked at once. Click the chart to see the harbor at that moment. Export a GIF with the city and clock. Project names, commands and messages stay out of the animation.
+
+Daily history stays in memory from launch until midnight or quit. The completion count covers top-level sessions observed going from working to done. Interrupted runs don't count.
+
+Hover over a house to see inside. Click it to focus the list on that project. Open a session for an overview of the task, plan, helpers and results as they become available.
+
 ## Prompts and skills on a hotkey
 
 <table>

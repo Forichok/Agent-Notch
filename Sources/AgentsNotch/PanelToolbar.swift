@@ -5,6 +5,7 @@ struct PanelActions {
     var focusSearch: (Bool) -> Void = { _ in }
     var openSettings: (SettingsSection?) -> Void = { _ in }
     var openPrompts: () -> Void = {}
+    var openDesk: (DeskPage) -> Void = { _ in }
 }
 
 struct PanelToolbar: View {
@@ -45,9 +46,16 @@ struct PanelToolbar: View {
             }
             .buttonStyle(.plain).help(back).accessibilityLabel(back)
         } else {
-            NotchEmblem().frame(width: 22, height: 18).accessibilityHidden(true)
-            Text("Agent Notch").font(.system(size: 14, weight: .semibold, design: theme.design))
-                .foregroundStyle(Ink.strong).padding(.leading, 4).fixedSize()
+            Button { actions.openDesk(.search) } label: {
+                HStack(spacing: 7) {
+                    NotchEmblem().frame(width: 22, height: 18).accessibilityHidden(true)
+                    Text("Agent Notch").font(.system(size: 14, weight: .semibold, design: theme.design))
+                        .foregroundStyle(Ink.strong).fixedSize()
+                }.frame(height: 27).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(SettingsText.name("commands.key"))
+            .help(SettingsText.name("commands.key") + "  " + settings.shortcuts.commands.display)
         }
     }
 
@@ -125,6 +133,18 @@ struct PanelToolbar: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if !searching {
+                        ViewThatFits(in: .horizontal) {
+                            Button { actions.openDesk(.search) } label: {
+                                Text(settings.shortcuts.commands.display)
+                                    .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(Ink.secondary)
+                                    .padding(.horizontal, 6).frame(height: 22)
+                                    .background(Ink.option, in: RoundedRectangle(cornerRadius: min(theme.pillRadius, 5)))
+                            }
+                            .fixedSize().buttonStyle(.plain).help(SettingsText.name("commands.key"))
+                            Color.clear.frame(width: 0, height: 1)
+                        }
+                    }
                 }
             }
         }

@@ -38,6 +38,10 @@ struct SettingsAppearance: View {
                 Toggle(isOn: $settings.showPanorama) {
                     SettingsLabel(SettingsText.panorama, hint: SettingsText.panoramaHelp)
                 }.toggleStyle(.switch).id(SettingsText.panorama)
+                Toggle(isOn: $settings.islandPreview) {
+                    SettingsLabel(SettingsText.islandPreview, hint: Loc.t("Point at the menu bar agents to see who needs you.",
+                        "Наведите курсор на агентов в строке меню, чтобы узнать, кто ждёт ответа."))
+                }.toggleStyle(.switch).id(SettingsText.islandPreview)
                 SettingsPresetPicker(settings: settings).id(SettingsText.presetHelp)
             }
             Section {

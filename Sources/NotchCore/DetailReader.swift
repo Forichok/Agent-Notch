@@ -3,14 +3,23 @@ import Foundation
 public enum DetailReader {
     /// A bounded tail keeps opening a card cheap even after a long session.
     public static func read(path: String, vendor: Vendor, agentId: String? = nil) -> AgentDetail? {
+        read(path: path, vendor: vendor, agentId: agentId, activityOnly: false)
+    }
+
+    /// Background observers only need recent activity. Skip the header and historical prompt scans.
+    public static func activity(path: String, vendor: Vendor, agentId: String? = nil) -> AgentDetail? {
+        read(path: path, vendor: vendor, agentId: agentId, activityOnly: true)
+    }
+
+    private static func read(path: String, vendor: Vendor, agentId: String?, activityOnly: Bool) -> AgentDetail? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
         guard let size = try? h.seekToEnd() else { return nil }
-        let budget: UInt64 = 8 << 20
+        let budget: UInt64 = (activityOnly ? 1 : 8) << 20
         var state = DetailState(vendor: vendor)
         var afterFirst: UInt64 = 0
         state.subagent = agentId != nil
-        if size > budget {
+        if size > budget && !activityOnly {
             state.tailed = true
             // Metadata sits in the first 64 KB; Codex puts ~100 KB of instructions before the first prompt.
             guard (try? h.seek(toOffset: 0)) != nil,
@@ -42,10 +51,10 @@ public enum DetailReader {
             if vendor == .claude && agentId == nil && r["isSidechain"] as? Bool == true { continue }
             parsed = true
             state.metadata(r, subagent: agentId != nil)
-            state.prompt(r)
+            if !activityOnly { state.prompt(r) }
             if vendor == .claude { state.claude(r) } else { state.codex(r) }
         }
-        if offset > 0, agentId == nil {
+        if offset > 0, agentId == nil, !activityOnly {
             if afterFirst < tailStart {
                 state.earlierPrompts(in: h, after: afterFirst, before: tailStart)
             }

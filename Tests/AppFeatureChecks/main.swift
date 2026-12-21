@@ -30,3 +30,22 @@ do {
     exit(1)
 }
 print("OK app features: settings saved before GLM decode, the GLM switch round-trips")
+
+// Even if all four old bindings occupy the first choices, migration must preserve them.
+do {
+    var before = ShortcutPrefs()
+    for (action, key) in zip(ShortcutAction.allCases, [40, 2, 4, 38] as [UInt32]) {
+        before[action] = NotchCore.KeyboardShortcut(keyCode: key, modifiers: [.control, .option])
+    }
+    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(before)) as! [String: Any]
+    json.removeValue(forKey: "commands")
+    let migrated = try JSONDecoder().decode(ShortcutPrefs.self, from: JSONSerialization.data(withJSONObject: json))
+    guard migrated.isValid, ShortcutAction.allCases.filter({ $0 != .commands }).allSatisfy({ before[$0] == migrated[$0] }) else {
+        fputs("FAIL: adding the search shortcut replaced a saved binding\n", stderr)
+        exit(1)
+    }
+} catch {
+    fputs("FAIL: shortcut migration \(error)\n", stderr)
+    exit(1)
+}
+print("OK app features: custom shortcuts survive search migration")

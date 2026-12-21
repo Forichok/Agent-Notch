@@ -48,6 +48,8 @@ final class Store: ObservableObject {
     private var route = AnswerRoute()
     let usage = UsageModel()
     let activity = PanelActivity()
+    let desk = WorkDesk()
+    @Published var destination: DeskDestination?
     private let scanner = LogScanner()
     private let names = ProjectNames()
     private let queue = DispatchQueue(label: "agents-notch.scan", qos: .utility)
@@ -80,6 +82,8 @@ final class Store: ObservableObject {
 
     /// Agents as drawn: the logs with open requests and on-screen prompts laid over.
     var shown: [Agent] { settings.visibleAgents(hooks.apply(to: agents, now: Date().timeIntervalSince1970, finishedRetention: Double(settings.appearance.finishedMinutes) * 60, project: names.name(for:)), store: self) }
+    /// Pending delivery failures stay in the approval list only, never in the daily archive or launch menu.
+    var deskProjects: [ProjectNode] { settings.projects(from: settings.listFilter.apply(shown)) }
     var projects: [ProjectNode] { settings.projects(from: shown) }
     var layout: WingLayout { Wing.configuredLayout(projects, cramped: forceCramped || menuCramped, prefs: settings.wingDisplay) }
     /// The layout as it would be drawn with room to spare: the width MenuWatcher has to keep clear.

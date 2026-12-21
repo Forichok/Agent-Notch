@@ -4,6 +4,10 @@ import NotchCore
 struct ProjectPanorama: View {
     let projects: [ProjectNode]
     let focused: String?
+    // The day view owns its clock. A frame is 1/8 s, independent of the scrubbed wall time.
+    var replayDate: Date? = nil
+    var replayFrame: Int = 0
+    var replayBursts: [String: Int] = [:]
     let onPick: (String) -> Void
     @Environment(\.theme) private var theme
     @Environment(\.surfaceActive) private var active
@@ -11,14 +15,29 @@ struct ProjectPanorama: View {
     @Environment(\.calendar) private var calendar
     @State private var hovered: String?
     @State private var page: Int?
+    @State private var visiting: String?
+    @State private var fireworks: [String: Int] = [:]
+
+    private var running: Bool { active && replayDate == nil && !reduceMotion }
 
     var body: some View {
-        SurfaceTimeline(every: 900) { date in
-            scene(hour: calendar.component(.hour, from: date))
+        TimelineView(SurfaceSchedule(interval: 900, active: active && replayDate == nil)) { tick in
+            scene(date: replayDate ?? tick.date)
+        }
+        .onChange(of: running ? HarborTurns(projects) : nil) { previous, current in
+            guard let previous, let current else { fireworks = [:]; return }
+            let now = Harbor.frame(Date())
+            fireworks = fireworks.filter { now - $0.value < Harbor.burstLength }
+            for project in current.finished(since: previous) { fireworks[project] = now }
+        }
+        .task(id: hovered) {
+            guard let hovered else { visiting = nil; return }
+            do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            visiting = hovered
         }
     }
 
-    private func scene(hour: Int) -> some View {
+    private func scene(date: Date) -> some View {
         GeometryReader { proxy in
             let size = proxy.size
             let ordered = projects.sorted { $0.id < $1.id }
@@ -34,35 +53,29 @@ struct ProjectPanorama: View {
             let visible = ordered.dropFirst(index * capacity).prefix(capacity)
             let slot = (size.width - end) / CGFloat(max(1, visible.count))
             let scale = max(1, size.height / 48)
-            let kinds = Harbor.buildingKinds(visible)
-            let houses = visible.enumerated().map { i, project in
-                Pier(
-                    id: project.id, state: project.worst, kind: kinds[i],
-                    x: Int(((CGFloat(i) + 0.5) * slot / scale).rounded()),
-                    selected: project.id == focused, hovered: project.id == hovered)
-            }
+            let houses = Harbor.piers(visible, spacing: slot / scale, focused: focused, hovered: active ? hovered : nil)
             let width = max(1, Int(ceil(size.width / scale)))
-            let palette = HarborPalette(theme: theme, hour: hour)
+            let strip = HarborStrip(
+                width: width, scale: scale, colors: HarborPalette(theme: theme.id, calendar: calendar, date: date),
+                houses: houses, reach: Harbor.reach(spacing: slot / scale))
             ZStack(alignment: .leading) {
-                Canvas(opaque: true) { context, _ in
-                    context.withCGContext { cg in
-                        cg.scaleBy(x: scale, y: scale)
-                        cg.setShouldAntialias(false)
-                        Harbor(cg: cg, width: width, colors: palette).draw(houses)
-                    }
-                }
-                .accessibilityHidden(true)
-                TimelineView(SurfaceSchedule(interval: 0.8, active: active && !reduceMotion)) { tick in
-                    Canvas { context, _ in
-                        let phase =
-                            active && !reduceMotion
-                            ? Int(tick.date.timeIntervalSinceReferenceDate / 0.8) : 0
-                        context.withCGContext { cg in
-                            cg.scaleBy(x: scale, y: scale)
-                            cg.setShouldAntialias(false)
-                            Harbor(cg: cg, width: width, colors: palette).ripples(houses, phase: phase)
+                strip.equatable().allowsHitTesting(false).accessibilityHidden(true)
+                TimelineView(SurfaceSchedule(interval: 0.25, active: running)) { tick in
+                    let frame = running ? Harbor.frame(tick.date) : (reduceMotion ? 0 : max(0, replayFrame))
+                    let bursts = running ? fireworks : (reduceMotion ? [:] : replayBursts)
+                    let visit = houses.first { $0.hovered && $0.id == visiting }
+                    ZStack {
+                        strip.paint { harbor in
+                            harbor.animated(houses, reach: strip.reach, frame: frame, bursts: bursts)
+                        }
+                        if let visit {
+                            let anchor = UnitPoint(x: CGFloat(visit.x) / CGFloat(width), y: 0.8)
+                            Color.black.opacity(0.48).transition(.opacity)
+                            strip.paint { harbor in harbor.interior(visit, frame: frame) }
+                                .transition(.scale(scale: 0.74, anchor: anchor).combined(with: .opacity))
                         }
                     }
+                    .animation(active && !reduceMotion ? .easeOut(duration: 0.16) : nil, value: visit?.id)
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
                 HStack(spacing: 0) {
@@ -119,11 +132,77 @@ struct ProjectPanorama: View {
     }
 }
 
-private struct Pier: Identifiable {
+/// Only a session observed on both sides of the transition can launch a rocket.
+/// Hiding finished rows, opening a panel or jumping in the replay cannot invent a completion.
+struct HarborTurns: Equatable {
+    var live = Set<Agent.ID>()
+    var completed: [Agent.ID: ProjectNode.ID] = [:]
+
+    init(_ projects: [ProjectNode]) {
+        for project in projects {
+            for agent in project.all {
+                if agent.state.isLive { live.insert(agent.id) }
+                else if !agent.interrupted { completed[agent.id] = project.id }
+            }
+        }
+    }
+
+    func finished(since previous: Self) -> Set<ProjectNode.ID> {
+        Set(previous.live.compactMap { completed[$0] })
+    }
+}
+
+/// Keep the painted shore independent of the animation clock, including while scrubbing a replay.
+private struct HarborStrip: View, Equatable {
+    let width: Int
+    let scale: CGFloat
+    let colors: HarborPalette
+    let houses: [Pier]
+    let reach: Int
+
+    var body: some View {
+        paint(opaque: true) { $0.draw(houses, reach: reach) }
+    }
+
+    func paint(opaque: Bool = false, _ draw: @escaping (Harbor) -> Void) -> some View {
+        Canvas(opaque: opaque) { context, _ in
+            context.withCGContext { cg in
+                cg.scaleBy(x: scale, y: scale)
+                cg.setShouldAntialias(false)
+                draw(Harbor(cg: cg, width: width, colors: colors))
+            }
+        }
+    }
+}
+
+struct Pier: Identifiable, Equatable {
     let id: String
     let state: AgentState
     let kind, x: Int
     let selected, hovered: Bool
+    let captain: Vendor
+    let assistant: Vendor?
+    let assistantState: AgentState
+    let couriers: [Vendor]
+
+    init(project: ProjectNode, kind: Int, x: Int, selected: Bool, hovered: Bool) {
+        id = project.id
+        state = project.worst
+        self.kind = kind
+        self.x = x
+        self.selected = selected
+        self.hovered = hovered
+        let live = project.sessions.filter(\.isLive)
+        captain = (live.first ?? project.sessions.first)?.agent.vendor ?? .codex
+        let helpers = live.flatMap(\.liveKids)
+        let second = live.dropFirst().first?.agent ?? helpers.first
+        assistant = second?.vendor
+        assistantState = second?.state ?? .done
+        couriers = helpers.prefix(2).map(\.vendor)
+    }
+
+    var roof: Int { [0xff8461, 0xf46059, 0x6ddbd5, 0xa9a2ff, 0xfbbe4d, 0x70c7eb, 0xe68c80][kind] }
+    var tile: Int { [0xa54250, 0xad304d, 0x236483, 0x584b93, 0xbd5e39, 0x2d5898, 0x874957][kind] }
 
     var status: String {
         switch state {
@@ -135,13 +214,20 @@ private struct Pier: Identifiable {
     }
 }
 
-private struct HarborPalette {
+struct HarborPalette: Equatable {
+    let weather: HarborWeather
     let light: Bool
     let sky, mountains, sea: [Int]
 
-    init(theme: Theme, hour: Int) {
+    init(theme: ThemeID, calendar: Calendar, date: Date) {
+        let hour = calendar.component(.hour, from: date)
+        weather = HarborWeather(calendar: calendar, date: date)
         light = (6..<19).contains(hour)
-        if (6..<9).contains(hour) {
+        if weather.wet && light {
+            sky = [0x385887, 0x97b1ca, 0xf7d9d5]
+            mountains = [0x798fb3, 0x46688d, 0x223e60]
+            sea = [0x4b94af, 0x162e59]
+        } else if (6..<9).contains(hour) {
             sky = [0x878ae9, 0xffc7ba, 0xffdf94]
             mountains = [0xb080ab, 0x715992, 0x413464]
             sea = [0xb38ab3, 0x413469]
@@ -153,15 +239,15 @@ private struct HarborPalette {
             sky = [0x7549af, 0xfd836e, 0xffd47e]
             mountains = [0xb75e8a, 0x713e83, 0x452a60]
             sea = [0xca6681, 0x402755]
-        } else if theme.scheme == .light {
+        } else if theme == .paper || theme == .console || theme == .brutal || theme == .ducks {
             sky = [0x243761, 0x6772b2, 0xffb08a]
             mountains = [0x8c79b4, 0x515e8f, 0x314669]
             sea = [0x5a75a4, 0x202c55]
-        } else if theme.id == .pixel {
+        } else if theme == .pixel {
             sky = [0x131441, 0x5347bf, 0xfe8a9b]
             mountains = [0x6a53ae, 0x493f92, 0x242659]
             sea = [0x524b9b, 0x15194a]
-        } else if theme.id == .midnight {
+        } else if theme == .midnight {
             sky = [0x0d102c, 0x433678, 0xd97b9d]
             mountains = [0x624a8e, 0x393367, 0x1e1b45]
             sea = [0x3e407d, 0x0d1027]
@@ -174,8 +260,20 @@ private struct HarborPalette {
 }
 
 /// A 48-pixel-high strip. Water and starlight tick independently of the painted shore.
-private struct Harbor {
+struct Harbor {
     static let capacity = buildings.count
+
+    static func piers(_ projects: ArraySlice<ProjectNode>, spacing: CGFloat, focused: String? = nil,
+                      hovered: String? = nil) -> [Pier] {
+        let kinds = buildingKinds(projects)
+        return projects.enumerated().map { i, project in
+            Pier(
+                project: project, kind: kinds[i], x: Int(((CGFloat(i) + 0.5) * spacing).rounded()),
+                selected: project.id == focused, hovered: project.id == hovered)
+        }
+    }
+
+    static func reach(spacing: CGFloat) -> Int { min(28, max(10, Int(spacing / 2) - 4)) }
 
     /// Pick a repeatable silhouette from the name, so sorting by urgency never moves a landmark.
     static func buildingKinds(_ projects: ArraySlice<ProjectNode>) -> [Int] {
@@ -183,6 +281,7 @@ private struct Harbor {
         return projects.map { project in
             let key = project.id.utf8.reduce(UInt(0)) { ($0 &* 31) &+ UInt($1) }
             var kind = (Int(key % UInt(capacity)) + 1) % capacity
+            if assigned.count == capacity { assigned.removeAll(keepingCapacity: true) }
             while assigned.contains(kind) { kind = (kind + 1) % capacity }
             assigned.insert(kind)
             return kind
@@ -223,10 +322,11 @@ private struct Harbor {
         }
     }
 
-    func draw(_ houses: [Pier]) {
+    func draw(_ houses: [Pier], reach: Int) {
         wash(colors.sky, from: 0, to: 29)
         wash(colors.sea, from: 29, to: 48)
         let moon = houses.count > 1 ? (houses[0].x + houses[1].x) / 2 : width / 4
+        if colors.weather.season == .winter && !colors.light { aurora() }
         glow(cream, moon, 9, 17, 0.29)
         if colors.light {
             for (x, y) in [(width / 7, 8), (width * 2 / 3, 12), (width * 5 / 6, 6)] {
@@ -249,6 +349,14 @@ private struct Harbor {
             box(0xffcfb2, x - 6, y - 1, 11, 1, 0.19)
             box(0xffdec7, x - 2, y - 2, 5, 1, 0.13)
             box(0xffdac9, x - 20, y + 1, 6, 1, 0.27)
+        }
+        if colors.weather.wet {
+            box(0x475777, 0, 0, width, 29, 0.23)
+            for x in stride(from: moon - 12, through: width, by: 60) {
+                box(0xcedbfa, x, 11, 34, 1, 0.49)
+                box(0xcedbfa, x + 5, 10, 21, 1, 0.42)
+                box(0xcedbfa, x + 14, 9, 10, 1, 0.33)
+            }
         }
         ridge(
             [
@@ -275,7 +383,7 @@ private struct Harbor {
         for edge in [0, width] {
             box(ink, edge - 12, 35, 24, 4)
             box(ink, edge - 8, 39, 16, 2)
-            for i in -3...3 { pine(edge + 3 * i, 35, 9 + (3 - abs(i)) * 4) }
+            for i in [-2, 0, 2] { pine(edge + 4 * i, 35, i == 0 ? 21 : 13) }
         }
         if houses.count < 2 {
             sailboat(width * 4 / 5, 35)
@@ -283,7 +391,24 @@ private struct Harbor {
         for (start, end) in zip(houses, houses.dropFirst()) {
             bridge(from: start.x + 10, to: end.x - 10)
         }
-        for house in houses { draw(house) }
+        if let last = houses.last, !last.couriers.isEmpty {
+            bridge(from: last.x + 10, to: last.x + reach + 3)
+        }
+        for house in houses {
+            if house.state.isLive { landing(house.x, distance: min(17, reach)) }
+            draw(house)
+        }
+    }
+
+    private func landing(_ x: Int, distance: Int) {
+        let start = x - distance - 4
+        box(ink, start, 38, distance + 4, 3)
+        box(0x945269, start, 39, distance + 4)
+        for dx in [1, distance - 3] {
+            box(ink, start + dx, 37, 2, 6)
+            box(0xfac687, start + dx, 37, 2)
+            box(ink, start + dx - 1, 44, 4, 1, 0.45)
+        }
     }
 
     func sailboat(_ x: Int, _ y: Int) {
@@ -335,11 +460,30 @@ private struct Harbor {
     }
 
     func pine(_ x: Int, _ base: Int, _ height: Int) {
-        box(ink, x, base - height, 1, height)
-        for i in 2..<height {
-            let r = i / 4 + (i % 4 == 0 ? 1 : 0)
-            box(ink, x - r, base - height + i, 2 * r + 1)
-            if i % 4 == 2 { box(0x346080, x - r, base - height + i, 1, 1, 0.64) }
+        let leaves = colors.weather.leaves
+        let peak = base - height
+        box(ink, x, peak, 1, height)
+        if colors.weather.season == .spring || colors.weather.season == .autumn {
+            let r = height / 3
+            for (dx, dy) in [(-r / 2, 4), (r / 2, 3), (0, 0)] {
+                let w = r / 2 + 1
+                box(ink, x + dx - w, peak + dy + 1, 2 * w + 1, 2 * w)
+                box(leaves.dark, x + dx - w, peak + dy + 1, 2 * w, w + 1)
+                box(leaves.light, x + dx - w + 1, peak + dy, w + 1, 2)
+                box(leaves.light, x + dx - w, peak + dy + 3, 2)
+                box(leaves.dark, x + dx, peak + dy + w + 2, 2)
+            }
+            return
+        }
+        for i in 1..<height - 1 {
+            let r = i / 5 + (i.isMultiple(of: 3) ? 1 : 0)
+            let left = x - r
+            box(ink, left, peak + i, 2 * r + 1)
+            if i % 3 == 2 {
+                box(leaves.dark, left, peak + i, r + 1)
+                box(leaves.light, left, peak + i, max(1, r / 2))
+                box(leaves.dark, x + r, peak + i)
+            }
         }
     }
 
@@ -498,8 +642,7 @@ private struct Harbor {
         let x = house.x
         let kind = house.kind
         let sprite = Self.buildings[kind]
-        let roof = [0xff8461, 0xf46059, 0x6ddbd5, 0xa9a2ff, 0xfbbe4d, 0x70c7eb, 0xe68c80][kind]
-        let tile = [0xa54250, 0xad304d, 0x236483, 0x584b93, 0xbd5e39, 0x2d5898, 0x874957][kind]
+        let roof = house.roof, tile = house.tile
         let top = 35 - sprite.count
         let selected = house.selected || house.hovered
         let lit = house.state != .done
@@ -530,6 +673,16 @@ private struct Harbor {
         for (row, line) in sprite.enumerated() {
             for (i, key) in line.enumerated() {
                 if let rgb = palette[key] { box(rgb, x - 10 + i, top + row) }
+            }
+        }
+        if colors.weather.season == .winter {
+            // Snow stays on the first upward-facing row of tiles, leaving the windows legible.
+            var covered = Set<Int>()
+            for (row, line) in sprite.enumerated() {
+                for (i, key) in line.enumerated() where key != "." && covered.insert(i).inserted {
+                    guard key == "R" || key == "r" else { continue }
+                    box(i % 5 == 0 ? 0xb5dcff : 0xebf7ff, x - 10 + i, top + row)
+                }
             }
         }
         if lit {

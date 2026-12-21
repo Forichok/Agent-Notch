@@ -45,6 +45,12 @@ func run(_ name: String, _ body: () throws -> Void) {
     do { try body() } catch { report("threw \(error)", #fileID, #line) }
 }
 
+run("day archive and replay") { WorkdayChecks().replay() }
+run("day baselines and interruptions") { WorkdayChecks().interruptions() }
+run("recognizable test commands") { WorkdayChecks().testRuns() }
+run("day project changes") { WorkdayChecks().projectMoves() }
+run("work attention readings") { WorkdayChecks().readings() }
+run("observed limit trends") { WorkdayChecks().limits() }
 run("panel attention") { PanelListingChecks().attention() }
 run("panel search") { PanelListingChecks().search() }
 run("panel queue order and hidden children") { PanelListingChecks().orderAndHidden() }
