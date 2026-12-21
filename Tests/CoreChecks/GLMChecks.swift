@@ -471,6 +471,95 @@ struct GLMChecks {
         """)
         // No file before ours.
         try roundTrip(nil)
+
+        // The backup outlives each installation. The person can change the switch between them.
+        for initial in [true, false] {
+            let home = try home()
+            defer { try? fm.removeItem(at: home) }
+            let inst = HookInstaller(home: home)
+            let config = inst.file(.glm)
+            try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let other = ["type": "command", "command": "node other.js stop"]
+            var backup: Data?
+            for enabled: Bool? in [initial, !initial, nil] {
+                var hooks: Rec = ["events": ["Stop": [["hooks": [other]]]]]
+                hooks["enabled"] = enabled
+                let original = try JSONSerialization.data(withJSONObject: ["hooks": hooks])
+                if backup == nil { backup = original }
+                try original.write(to: config)
+                try inst.install(.glm)
+                try inst.install(.glm)
+
+                // Repair a partial installation without mistaking our enabled switch for the original.
+                var installed = try XCTUnwrap(HookDecision.object(String(contentsOf: config, encoding: .utf8))?["hooks"] as? Rec)
+                var events = try XCTUnwrap(installed["events"] as? Rec)
+                events.removeValue(forKey: "PreToolUse")
+                installed["events"] = events
+                try JSONSerialization.data(withJSONObject: ["hooks": installed]).write(to: config)
+                try HookInstaller(home: home).install(.glm)
+                XCTAssertTrue(inst.isInstalled(.glm))
+                if enabled == true {
+                    installed["enabled"] = false
+                    try JSONSerialization.data(withJSONObject: ["hooks": installed]).write(to: config)
+                }
+                try HookInstaller(home: home).uninstall(.glm)
+                let restored = try XCTUnwrap(HookDecision.object(String(contentsOf: config, encoding: .utf8))?["hooks"] as? Rec)
+                XCTAssertEqual(restored["enabled"] as? Bool, enabled)
+                XCTAssertTrue(NSDictionary(dictionary: restored).isEqual(to: hooks))
+                XCTAssertEqual(try Data(contentsOf: config.appendingPathExtension("agents-notch-backup")), backup)
+            }
+        }
+        try retryZCodeRemoval()
+    }
+
+    private func retryZCodeRemoval() throws {
+        let home = try home()
+        defer { try? fm.removeItem(at: home) }
+        let inst = HookInstaller(home: home)
+        let config = inst.file(.glm)
+        let target = home.appendingPathComponent("dotfiles.json")
+        try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: config, withDestinationURL: target)
+        let on = "{\n  \"hooks\": {\n    \"enabled\": true\n  }\n}\n"
+        let off = on.replacingOccurrences(of: "true", with: "false")
+        try on.write(to: target, atomically: true, encoding: .utf8)
+        try inst.install(.glm)
+        try inst.uninstall(.glm)
+        try off.write(to: target, atomically: true, encoding: .utf8)
+        try inst.install(.glm)
+        let installed = try Data(contentsOf: target)
+        try Data("{".utf8).write(to: target)
+
+        let custom = HookInstaller(home: home, environment: ["ZCODE_STORAGE_DIR": "~/elsewhere"])
+        try fm.createDirectory(at: custom.file(.glm).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try on.write(to: custom.file(.glm), atomically: true, encoding: .utf8)
+        try custom.install(.glm)
+        do {
+            try inst.uninstall(.glm)
+            XCTFail("unreadable config should keep its saved switch for retry")
+        } catch { }
+        XCTAssertEqual(try String(contentsOf: custom.file(.glm), encoding: .utf8), on)
+        try installed.write(to: target)
+        try inst.uninstall(.glm)
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), off)
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: config.path), target.path)
+
+        // A pre-existing managed file only has the first backup. Repair should still use that backup.
+        try (installed + Data("\n".utf8)).write(to: target)
+        try off.write(to: target.appendingPathExtension("agents-notch-backup"), atomically: true, encoding: .utf8)
+        try inst.install(.glm)
+        try inst.uninstall(.glm)
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), off)
+
+        // A broken state record must never leave newly enabled hooks behind.
+        let record = inst.helper.deletingLastPathComponent().appendingPathComponent("zcode-switches.json")
+        XCTAssertFalse(fm.fileExists(atPath: record.path))
+        try Data("{".utf8).write(to: record)
+        do {
+            try inst.install(.glm)
+            XCTFail("installed without recording the switch")
+        } catch { }
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), off)
     }
 
     /// ZCode, which not every Mac has, is left alone until it is there.

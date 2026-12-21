@@ -158,16 +158,16 @@ enum Snapshot {
         defer { try? FileManager.default.removeItem(at: libraryDirectory) }
         let settings = AppSettings(defaults: defaults, soundLibraryDirectory: libraryDirectory)
         if ProcessInfo.processInfo.environment["AN_CONNECTION_SHOT"] == "1" {
-            let home = URL(fileURLWithPath: "/tmp/nc-" + UUID().uuidString.prefix(8))
+            // Use a private, short path for the Unix socket. Never inherit vendor directories from the shell.
+            var template = Array("/tmp/nc-XXXXXX".utf8CString)
+            guard mkdtemp(&template) != nil else { return false }
+            let home = URL(fileURLWithPath: String(cString: template), isDirectory: true)
             defer { try? FileManager.default.removeItem(at: home) }
-            let installer = HookInstaller(home: home)
+            let installer = HookInstaller(home: home, environment: [:])
             do {
                 try installer.install(.claude)
                 try installer.install(.codex)
-                // ZCode is on the Mac once its store is: its row is offered from then on.
-                let store = installer.file(.glm).deletingLastPathComponent().appendingPathComponent("db/db.sqlite")
-                try FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try Data("sqlite format 3".utf8).write(to: store)
+                // The fixture config alone makes the ZCode row visible.
                 try installer.install(.glm)
                 try FileManager.default.copyItem(at: AppActions.bundledHelper, to: installer.helper)
                 chmod(installer.helper.path, 0o755)

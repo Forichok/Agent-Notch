@@ -12,16 +12,21 @@ public struct HookInstaller: Sendable {
     /// How long a permission request waits for a click before the agent asks in its own window.
     public static let wait = 100
 
-    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    private let environment: [String: String]?
+    private var config: ConfigRoots {
+        ConfigRoots(home: home, environment: environment ?? ProcessInfo.processInfo.environment)
+    }
+
+    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String]? = nil) {
         self.home = home
+        self.environment = environment
         helper = home.appendingPathComponent("Library/Application Support/AgentsNotch/notch-hook")
     }
 
     /// True when ZCode has been used on this Mac: its hooks are offered only then.
-    public func zcodeInstalled() -> Bool { ConfigRoots(home: home).glmInstalled() }
+    public func zcodeInstalled() -> Bool { config.glmInstalled() }
 
     public func file(_ v: Vendor) -> URL {
-        let config = ConfigRoots(home: home)
         if v == .glm { return config.glmHooksFile() }
         return config.root(v).appendingPathComponent(v == .claude ? "settings.json" : "hooks.json")
     }
@@ -71,6 +76,10 @@ public struct HookInstaller: Sendable {
     public func hasManagedHook(_ v: Vendor) -> Bool {
         guard let text = try? String(contentsOf: file(v), encoding: .utf8),
               let object = HookDecision.object(text), let hooks = object["hooks"] as? Rec else { return false }
+        return hasManagedHook(v, in: hooks)
+    }
+
+    private func hasManagedHook(_ v: Vendor, in hooks: Rec) -> Bool {
         let command = "\"\(helper.path)\" \(v.rawValue)"
         return (v == .glm ? (hooks["events"] as? Rec ?? [:]) : hooks).values.contains { value in
             (value as? [Rec] ?? []).contains { group in
@@ -140,19 +149,44 @@ public struct HookInstaller: Sendable {
         chmod(helper.path, 0o755)
     }
 
-    /// How ZCode's own switch stood before ours were written, read from the backup that keeps the file as it was.
-    private enum ZCodeSwitch { case on, off, absent, unknown }
+    // The first backup survives uninstall. Each active installation needs its own original switch.
+    private enum ZCodeSwitch: String, Codable { case on, off, absent }
 
-    /// Unknown when there is no readable backup: there was no file, so the switch came with ours.
-    private func zcodeSwitchBefore(_ file: URL) -> ZCodeSwitch {
-        guard let text = try? String(contentsOf: file.appendingPathExtension("agents-notch-backup"), encoding: .utf8),
-              let object = HookDecision.object(text) else { return .unknown }
-        guard let enabled = (object["hooks"] as? Rec)?["enabled"] else { return .absent }
+    private var switchRecord: URL {
+        helper.deletingLastPathComponent().appendingPathComponent("zcode-switches.json")
+    }
+
+    private func zcodeSwitches() throws -> [String: ZCodeSwitch] {
+        guard FileManager.default.fileExists(atPath: switchRecord.path) else { return [:] }
+        return try JSONDecoder().decode([String: ZCodeSwitch].self, from: Data(contentsOf: switchRecord))
+    }
+
+    private func saveSwitches(_ switches: [String: ZCodeSwitch]) throws {
+        if switches.isEmpty {
+            try FileManager.default.removeItem(at: switchRecord)
+            return
+        }
+        try JSONEncoder().encode(switches).write(to: switchRecord, options: .atomic)
+        chmod(switchRecord.path, 0o600)
+    }
+
+    // A repair of an older installation can only recover the switch from its original backup.
+    private func originalSwitch(in text: String) -> ZCodeSwitch? {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .absent }
+        guard let object = HookDecision.object(text) else { return nil }
+        let hooks = object["hooks"] as? Rec ?? [:]
+        guard !hasManagedHook(.glm, in: hooks) else { return nil }
+        guard let enabled = hooks["enabled"] else { return .absent }
         return (enabled as? Bool) == true ? .on : .off
     }
 
+    private func legacySwitch(_ file: URL) -> ZCodeSwitch? {
+        guard let text = try? String(contentsOf: file.appendingPathExtension("agents-notch-backup"), encoding: .utf8) else { return nil }
+        return originalSwitch(in: text)
+    }
+
     private func touchesZCode(install: Bool) -> Bool {
-        if install { return ConfigRoots(home: home).glmInstalled() }
+        if install { return zcodeInstalled() }
         return FileManager.default.fileExists(atPath: file(.glm).path) || !((try? recordedPaths(.glm)) ?? []).isEmpty
     }
 
@@ -219,7 +253,7 @@ public struct HookInstaller: Sendable {
 
     private func edit(_ v: Vendor, at file: URL, add: Bool) throws {
         // A symlinked settings file (dotfile managers) is edited where it really lives.
-        let url = file.resolvingSymlinksInPath()
+        let url = v == .glm ? ConfigRoots.physical(file) : file.resolvingSymlinksInPath()
         let fm = FileManager.default
         // A symlink pointing nowhere: leave it for the person to fix rather than replace it with a file.
         if (try? fm.destinationOfSymbolicLink(atPath: file.path)) != nil && !fm.fileExists(atPath: url.path) {
@@ -231,10 +265,11 @@ public struct HookInstaller: Sendable {
         } : []
         var spec: [String: Any] = ["command": "\"\(helper.path)\" \(v.rawValue)", "managedCommands": managedCommands, "entries": entries,
                                    "nested": v == .glm]
+        let switches = v == .glm ? try zcodeSwitches() : [:]
         if v == .glm, !add {
-            switch zcodeSwitchBefore(url) {
+            switch switches[url.path] ?? legacySwitch(url) {
             case .on: spec["restoreEnabled"] = true
-            case .unknown: break
+            case nil: break
             case .off: spec["restoreEnabled"] = false
             case .absent: spec["restoreEnabled"] = NSNull()
             }
@@ -256,12 +291,26 @@ public struct HookInstaller: Sendable {
                 try Data(old.utf8).write(to: backup)
                 chmod(backup.path, 0o600)
             }
-        }, write: { _, next in
+        }, write: { old, next in
             // Record first: a state-write failure must not leave an untracked hook behind.
             if add { try remember(url, for: v) }
-            try Data(next.utf8).write(to: url, options: .atomic)
+            var updated = switches
+            if v == .glm, add, switches[url.path] == nil, let original = originalSwitch(in: old) ?? legacySwitch(url) {
+                updated[url.path] = original
+                try saveSwitches(updated)
+            }
+            do { try Data(next.utf8).write(to: url, options: .atomic) }
+            catch {
+                if updated != switches { try saveSwitches(switches) }
+                throw error
+            }
             chmod(url.path, mode_t(mode))
         })
+        if v == .glm, !add, switches[url.path] != nil {
+            var updated = switches
+            updated.removeValue(forKey: url.path)
+            try saveSwitches(updated)
+        }
     }
 
     static let script = """
@@ -291,10 +340,9 @@ public struct HookInstaller: Sendable {
         (table[e.event] = table[e.event] || []).push(e.matcher ? { matcher: e.matcher, hooks: [h] } : { hooks: [h] });
       }
       if (spec.nested && spec.entries.length) hooks.enabled = true;
-      // Removing ours puts ZCode's switch back where the person had it (the caller reads it from the backup):
-      // what they wrote, gone when they wrote nothing, and gone too where there was no file before ours.
+      // Older installations without a readable backup have no recorded switch.
       if (spec.nested && !spec.entries.length) {
-        if (spec.restoreEnabled === false) hooks.enabled = false;
+        if (typeof spec.restoreEnabled === 'boolean') hooks.enabled = spec.restoreEnabled;
         else if (spec.restoreEnabled === null
                  || (spec.restoreEnabled === undefined && !Object.keys(table).length
                      && Object.keys(hooks).every(k => k === 'enabled' || k === 'events'))) delete hooks.enabled;
