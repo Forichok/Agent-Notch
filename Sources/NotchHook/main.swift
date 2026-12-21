@@ -15,8 +15,11 @@ if args.dropFirst().first == "doctor" || args.dropFirst().first == "--test-reque
     let home = args.firstIndex(of: "--home").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil }
     let installer = home.map { HookInstaller(home: $0) } ?? HookInstaller()
     signal(SIGPIPE, SIG_IGN)
-    if args[1] == "doctor" { print(ConnectionReport.doctor(installer: installer, sessions: GLMSessions(home: installer.home))) }
-    else {
+    if args[1] == "doctor" {
+        let sessions = GLMSessions(home: installer.home)
+        _ = sessions.poll(now: Date().timeIntervalSince1970, window: 3_600, changed: true)
+        print(ConnectionReport.doctor(installer: installer, sessions: sessions))
+    } else {
         let valid = args.count > 2 && Vendor(rawValue: args[2]) != nil
         let passed = valid && HookClient.probe(path: ConnectionReport.socketPath(installer))
         print(passed ? "PASS" : "FAIL")
