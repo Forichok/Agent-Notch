@@ -127,6 +127,7 @@ final class PromptPicker {
     }
 
     var isVisible: Bool { panel.isVisible }
+    var onClose: () -> Void = {}
     func toggle() { panel.isVisible ? close() : show() }
 
     func show() {
@@ -187,6 +188,7 @@ final class PromptPicker {
     func close() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        onClose()
         panel.contentView = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }

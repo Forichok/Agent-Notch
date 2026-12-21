@@ -85,19 +85,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onNewAsk = { [weak self, weak notch] in
             if AppSettings.shared.behavior.openOnRequest {
                 self?.deskWindow?.close()
+                self?.picker?.close()
                 notch?.showList()
             }
         }
         // A hotkey that cannot answer yet opens the list, so the request gets seen first.
         let answer: @MainActor (HookDecision) -> Void = { [weak self, weak notch] d in
             guard let self, !self.store.hooks.pending.isEmpty else { return }
-            if self.deskWindow?.isVisible == true { self.deskWindow?.close() }
-            else if self.store.decideByHotkey(d) { return }
+            if self.deskWindow?.isVisible == true || self.picker?.isVisible == true {
+                self.deskWindow?.close()
+                self.picker?.close()
+            } else if self.store.decideByHotkey(d) { return }
             notch?.showList()
         }
         SkillStore.shared.projects = { [store] in store.agents.compactMap(\.cwd) }
         let picker = PromptPicker()
         self.picker = picker
+        picker.onClose = { [weak store] in
+            // Count time from when the request becomes visible again, including dismissal with Esc.
+            if store?.listShownAt != nil { store?.listShownAt = Date().timeIntervalSince1970 }
+        }
         notch.onPrompts = { [weak picker] in picker?.show() }
         let deskWindow = DeskWindow(store: store, notch: notch)
         self.deskWindow = deskWindow
