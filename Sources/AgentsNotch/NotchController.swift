@@ -109,15 +109,9 @@ final class NotchController {
             if statusItem != nil { wingHost.removeFromSuperview() }
             statusItem.map { NSStatusBar.system.removeStatusItem($0) }
             statusItem = nil
-            // The housing's own bottom corners are rounded: reach far enough under it to fill that curve.
-            let under: CGFloat = 16
-            wingHost.rootView = AnyView(view
-                .padding(.trailing, under)
-                .frame(height: a.height)
-                .background(UnevenRoundedRectangle(bottomLeadingRadius: 9).fill(.black)))
-            let w = wingHost.fittingSize.width
+            let frame = wingHost.fitWing(view, to: a)
             if wingPanel.contentView !== wingHost { wingPanel.contentView = wingHost }
-            wingPanel.setFrame(NSRect(x: a.x - w + under + 6, y: a.top - a.height, width: w, height: a.height), display: true)
+            wingPanel.setFrame(frame, display: true)
             wingPanel.orderFrontRegardless()
             hover.track(preview ? .notch(wing: wingPanel.frame, rightEdge: a.right) : .disabled)
         } else {
@@ -125,7 +119,7 @@ final class NotchController {
             wingPanel.orderOut(nil)
             if wingPanel.contentView === wingHost { wingPanel.contentView = nil }
             if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
-            wingHost.rootView = AnyView(view.frame(height: 22))
+            wingHost.fitStatusItem(view)
             let w = wingHost.fittingSize.width
             statusItem?.length = w
             if let button = statusItem?.button, wingHost.superview !== button {
@@ -325,6 +319,32 @@ final class NotchController {
 
 /// A hosting view that takes every click itself instead of passing it to SwiftUI.
 final class ClickHost: NSHostingView<AnyView> {
+    private var camera: NotchAnchor?
+
+    /// One mouse target from the first mark to the far side of the camera.
+    func fitWing(_ wing: some View, to notch: NotchAnchor) -> NSRect {
+        camera = notch
+        // The wing already has a trailing margin. Let six points of it tuck under the camera.
+        let padding = max(0, notch.panelRight - notch.x.rounded(.down) - 6)
+        rootView = AnyView(wing
+            .padding(.trailing, padding)
+            .frame(height: notch.height)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9)
+                .fill(.black).padding(.trailing, notch.rightInset)))
+        let width = fittingSize.width
+        return NSRect(x: notch.panelRight - width, y: notch.top - notch.height, width: width, height: notch.height)
+    }
+
+    func fitStatusItem(_ wing: some View) {
+        camera = nil
+        rootView = AnyView(wing.frame(height: 22))
+    }
+
+    var visibleWingWidth: CGFloat {
+        guard let camera else { return bounds.width }
+        return max(0, bounds.width - (camera.panelRight - camera.x))
+    }
+
     var onHover: (Bool) -> Void = { _ in }
     private lazy var hoverArea = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                                 owner: self, userInfo: nil)
@@ -345,7 +365,11 @@ final class ClickHost: NSHostingView<AnyView> {
     var onClick: () -> Void = {}
     var onRightClick: (NSEvent) -> Void = { _ in }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let camera else { return frame.contains(point) ? self : nil }
+        let edge = frame.maxX - camera.rightInset
+        return point.x >= frame.minX && point.x < edge && point.y >= frame.minY && point.y <= frame.maxY ? self : nil
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         event.modifierFlags.contains(.control) ? onRightClick(event) : onClick()

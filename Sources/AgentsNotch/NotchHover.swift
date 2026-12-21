@@ -4,6 +4,9 @@ struct NotchAnchor {
     let screen: NSRect
     let x, right, height: CGFloat
     var top: CGFloat { screen.maxY }
+    // Panel frames have whole-point edges. The camera can end on a half point.
+    var panelRight: CGFloat { right.rounded(.up) }
+    var rightInset: CGFloat { panelRight - right }
 
     init(screen: NSRect, leftArea: NSRect, rightArea: NSRect, height: CGFloat) {
         self.screen = screen
@@ -14,7 +17,7 @@ struct NotchAnchor {
     }
 }
 
-/// The camera has no tracking view. Read the pointer without extending the wing's click target.
+/// The pointer can enter the camera without a tracking event. Confirm its position during dwell.
 @MainActor
 final class NotchHover {
     enum Target: Equatable {

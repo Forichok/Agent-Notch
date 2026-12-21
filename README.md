@@ -106,7 +106,7 @@ The same house also comes as a screen saver, **Agent Notch House**. macOS lets n
 
 ## Themes and sounds
 
-Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open.
+Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open. Click either to open or close the list, even with hover previews turned off.
 
 In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
 
@@ -168,7 +168,7 @@ Requires macOS 14+ on Apple Silicon.
 | <kbd>⌘P</kbd> in the picker | Expand or collapse the preview |
 | <kbd>⌘F</kbd> in Settings | Find a setting |
 | Double-click a row | Open that agent's window |
-| Right-click the wing | Hooks, sound, open at login, quit |
+| Right-click the notch or the wing | Hooks, sound, open at login, quit |
 
 <details>
 <summary>FAQ</summary>

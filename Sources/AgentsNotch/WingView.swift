@@ -100,7 +100,7 @@ extension ClickHost {
         line.colors = [ink.withAlphaComponent(0).cgColor, ink.cgColor, ink.withAlphaComponent(0).cgColor]
         line.startPoint = CGPoint(x: 0, y: 0.5)
         line.endPoint = CGPoint(x: 1, y: 0.5)
-        line.frame = CGRect(x: 3, y: isFlipped ? bounds.height - 4 : 2, width: max(1, bounds.width - 6), height: 2)
+        line.frame = CGRect(x: 3, y: isFlipped ? bounds.height - 4 : 2, width: max(1, visibleWingWidth - 6), height: 2)
         line.shadowColor = ink.cgColor
         line.shadowOffset = .zero
         line.shadowRadius = 3

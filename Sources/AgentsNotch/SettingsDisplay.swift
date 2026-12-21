@@ -51,8 +51,8 @@ struct SettingsAppearance: View {
                 if target == .island {
                     Toggle(isOn: $settings.islandPreview) {
                         SettingsLabel(SettingsText.islandPreview,
-                            hint: Loc.t("Hover over the notch or the agent icons. The style also applies to completion notices.",
-                                        "Наведите курсор на чёлку или значки агентов. Этот же стиль используется для уведомлений о завершении."))
+                            hint: Loc.t("Click the notch or agent icons to open or close the list, even with previews off. Completion notices use the same style.",
+                                        "Клик по чёлке или значкам открывает и закрывает список даже без сводки. Уведомления о завершении используют тот же стиль."))
                     }.toggleStyle(.switch)
                 } else if target == .widget {
                     Toggle(isOn: $settings.widget.enabled) {
