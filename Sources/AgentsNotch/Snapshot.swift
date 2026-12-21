@@ -390,6 +390,13 @@ enum Snapshot {
         let initialSize = size ?? view.fittingSize
         view.frame = NSRect(origin: .zero, size: initialSize)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: initialSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        // A batch reuses the same settings. Detach each tree before the next theme or size
+        // change, so offscreen windows cannot all try to resize in the same display cycle.
+        window.isReleasedWhenClosed = false
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
