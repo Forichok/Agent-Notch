@@ -70,6 +70,13 @@ func checkIslandStyles() throws {
     try expect(summary.title == "Claude" && summary.counts == [.working: 1, .waiting: 1, .error: 1], "Summary priority or privacy")
     try expect(IslandSummary(agents: agents, useBranch: true)?.title == "branch", "Explicit branch setting")
     for id in gallery {
+        let theme = Theme.of(id)
+        if theme.hardShadow {
+            // A solid black layer sits below the button, including in its pressed and hover states.
+            for fill in [InkRole.primary, .pill, .optionOn] {
+                try expect(NSColor(theme.color(fill)).alphaComponent == 1, "Shadow bleeds through \(id.rawValue) button")
+            }
+        }
         island.wrappedValue = .theme(id)
         try expect(settings.islandTheme?.id == id && settings.theme == .terminal && settings.widgetTheme.id == .paper,
                    "Style selection leaked to other surfaces")

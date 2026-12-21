@@ -51,7 +51,8 @@ extension Theme {
         headingFont: .system(size: 12, weight: .black).italic(), headingUppercase: true,
         colors: inks(0x142558, strong: 0x081847, secondary: 0x294286, dim: 0x4A5471,
                      accent: 0x163DA5, code: 0x282E81, primary: 0x223DB8, onPrimary: 0xFFFFFF,
-                     waiting: 0x8D3303, error: 0xA40540, working: 0x045F50),
+                     waiting: 0x8D3303, error: 0xA40540, working: 0x045F50)
+            .merging([.pill: pigment(0xFFFAEA), .optionOn: pigment(0xFFDB86)]) { _, card in card },
         hardShadow: true)
 
     static let cassette = Theme(

@@ -387,13 +387,18 @@ enum Snapshot {
         let view: NSView
         if let size { view = NSHostingView(rootView: scene.frame(width: size.width, height: size.height)) }
         else { view = NSHostingView(rootView: scene) }
-        let size = size ?? view.fittingSize
-        view.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let initialSize = size ?? view.fittingSize
+        view.frame = NSRect(origin: .zero, size: initialSize)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: initialSize), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        // Scrollable widget rows publish their height after the first layout pass.
+        if size == nil, view.fittingSize != view.bounds.size {
+            window.setContentSize(view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+        }
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }

@@ -144,6 +144,7 @@ struct PanelToolbar: View {
                             .fixedSize().buttonStyle(.plain).help(SettingsText.name("commands.key"))
                             Color.clear.frame(width: 0, height: 1)
                         }
+                        .layoutPriority(-1)
                     }
                 }
             }
@@ -192,7 +193,7 @@ private struct ScopeButton: View {
                           (hasErrors ? "exclamationmark.circle.fill" : "bell.fill") : "checkmark")
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(signal)
                 }
-                Text(title).foregroundStyle(selected || hover ? Ink.strong : Ink.secondary).lineLimit(1)
+                Text(title).foregroundStyle(selected || hover ? Ink.strong : Ink.secondary).lineLimit(1).minimumScaleFactor(0.86)
                 Text(String(count)).monospacedDigit().foregroundStyle(section == .all ? Ink.strong : signal)
             }
             .font(.system(size: 11, weight: .medium, design: theme.design))
