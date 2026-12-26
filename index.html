@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Notch — Claude Code, Codex &amp; ZCode in your MacBook notch</title>
+  <meta name="description" content="Monitor coding agents and approve commands from your MacBook notch or Mac menu bar. Try a sample request and explore 23 themes. Free and open source.">
+  <meta name="theme-color" content="#101017">
+  <link rel="canonical" href="https://forichok.github.io/Agent-Notch/">
+  <link rel="alternate" hreflang="en" href="https://forichok.github.io/Agent-Notch/">
+  <link rel="alternate" hreflang="ru" href="https://forichok.github.io/Agent-Notch/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://forichok.github.io/Agent-Notch/">
+  <link rel="icon" href="./media/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./media/type/manrope-latin-wght-normal.woff2">
+  <link rel="stylesheet" href="./site.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Agent Notch">
+  <meta property="og:title" content="Agent Notch — Claude Code, Codex &amp; ZCode in your MacBook notch">
+  <meta property="og:description" content="Monitor coding agents and approve commands from your MacBook notch or Mac menu bar. Try a sample request and explore 23 themes. Free and open source.">
+  <meta property="og:url" content="https://forichok.github.io/Agent-Notch/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://forichok.github.io/Agent-Notch/media/preview.png">
+  <meta property="og:image:alt" content="Agent Notch showing two projects in the Pixel theme">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Agent Notch", "url": "https://forichok.github.io/Agent-Notch/", "description": "Monitor coding agents and approve commands from your MacBook notch or Mac menu bar. Try a sample request and explore 23 themes. Free and open source.", "inLanguage": "en", "operatingSystem": "macOS 14 or later", "processorRequirements": "Apple silicon", "applicationCategory": "DeveloperApplication", "softwareVersion": "0.8.0", "downloadUrl": "https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg", "image": "https://forichok.github.io/Agent-Notch/media/preview.png", "license": "https://github.com/Forichok/Agent-Notch/blob/master/LICENSE", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+  <script defer src="./postcard.js"></script>
+  <script defer src="./site.js"></script>
+</head>
+<body data-base="./">
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 2.8 2.9 6.1 6.8.9-5 4.7 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.7 6.8-.9Z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h8a2 2 0 0 1 2 2"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="apple" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M16.5.8c.3 1.4-.5 3.1-1.3 4a4.6 4.6 0 0 1-3.5 1.6c-.2-1.3.5-2.9 1.4-3.8A5.2 5.2 0 0 1 16.5.8ZM20.9 8.6a5.5 5.5 0 0 0-4.5-2.4c-1.8-.1-3.4 1.1-4.3 1.1-1 0-2.4-1.1-3.9-1a5.8 5.8 0 0 0-5 3c-2.1 3.7-.5 9.1 1.5 12 1 1.3 1.9 2.1 3.2 2 1.4 0 2-1 4.1-1 1.8 0 2.4 1 4 1 1.5 0 2.4-1.1 3.3-2.4a13 13 0 0 0 2.1-4.1c-4.3-1.9-4.6-6.2-.5-8.2Z"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="m10 13.9 4-4M7.4 10l-2.6 2.6a4.7 4.7 0 1 0 6.6 6.6l2.6-2.6M10 7.4l2.6-2.6a4.7 4.7 0 1 1 6.6 6.6L16.6 14"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 12h12m-5-5 5 5-5 5"/></symbol>
+  <symbol id="rewind" viewBox="0 0 24 24"><path d="M4.6 9a8 8 0 1 1 .3 7M4 4v5.5h5.5"/></symbol>
+  <symbol id="spark" viewBox="0 0 13 13"><path fill="currentColor" stroke="none" d="M6 0h1v3h1v2h2v1h3v1h-3v1H8v2H7v3H6v-3H5V8H3V7H0V6h3V5h2V3h1Z"/></symbol>
+</svg>
+<header class="wrap">
+  <a class="brand" href="#top"><img width="46" height="46" src="./media/icon.png" alt="">Agent Notch</a>
+  <nav aria-label="Explore">
+    <a href="#demo">Demo</a><a href="#themes">Themes</a><a href="#install">Install</a><a href="#faq">FAQ</a>
+  </nav>
+  <div class="top-actions">
+    <a id="language" lang="ru" hreflang="ru" href="./ru/" aria-label="RU · Русский">RU</a>
+    <a class="btn small github" href="https://github.com/Forichok/Agent-Notch"><svg><use href="#star"/></svg>Star on GitHub</a>
+  </div>
+</header>
+<main id="top">
+  <section class="intro wrap" aria-labelledby="headline">
+    <div class="sky" aria-hidden="true"></div>
+    <h1 id="headline">Your agents, <span>in the notch.</span><svg aria-hidden="true"><use href="#spark"/></svg></h1>
+    <p class="lead">See what Claude Code, Codex and ZCode are doing. <br>Approve commands without leaving your editor.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg"><svg><use href="#apple"/></svg>Download for Mac</a>
+      <button class="btn brew" aria-label="Copy Homebrew command brew install --cask forichok/tap/agent-notch"><code>brew install --cask forichok/tap/agent-notch</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+    </div>
+    <p class="fine">Free &amp; open source <b>·</b> macOS&nbsp;14+ <b>·</b> Apple silicon <b>·</b> <a href="https://github.com/Forichok/Agent-Notch/releases/tag/v0.8.0">v0.8.0 ↗</a></p>
+  </section>
+  <section id="demo" class="wrap" aria-label="Interactive demo with sample data">
+    <div class="screen" data-step="ask">
+      <img class="wall" src="./media/harbor.png" fetchpriority="high" width="640" height="250" alt="">
+      <div class="menu" aria-hidden="true">
+        <svg><use href="#apple"/></svg><strong>Finder</strong><span>File</span><span>Edit</span><span>View</span>
+        <i></i>
+        <svg viewBox="0 0 26 18"><rect x="1" y="4" width="21" height="11" rx="3"/><path d="M25 8v3"/><path fill="currentColor" d="M4 7h13v5H4z"/></svg>
+        <svg viewBox="0 0 20 18"><path d="M1 6q9-8 18 0M4 9q6-5 12 0M7 12q3-3 6 0M10 15h.1"/></svg>
+        <strong>9:41</strong>
+      </div>
+      <button id="notch" aria-controls="panel" aria-expanded="true" aria-label="Show or hide agents">
+        <span class="wing"><i class="pixel claude"></i><i class="pixel codex"></i><i class="pixel glm"></i></span>
+        <span class="lens"></span>
+      </button>
+      <div id="peek" hidden>Claude Code · Atlas <em>Needs you</em></div>
+      <div id="panel">
+        <div class="panel-top"><strong>Agent Notch</strong><span>3 agents</span><button id="reset" title="Replay demo" aria-label="Replay demo"><svg><use href="#rewind"/></svg></button></div>
+        <div class="ticket">
+          <div class="agent"><i class="pixel claude"></i><strong>Claude Code</strong><span>Atlas</span><em aria-live="polite">Permission</em></div>
+          <code>npm test -- trails</code>
+          <div class="choices">
+            <button id="allow">Allow</button>
+            <button id="deny">Deny</button>
+          </div>
+          <div class="result" hidden><span role="status"></span><button id="again">Replay</button></div>
+        </div>
+        <div class="worker"><i class="pixel codex"></i><div><strong>Codex</strong><span>Atlas</span><p>Adding offline maps</p></div><em>Working</em></div>
+        <div class="worker"><i class="pixel glm"></i><div><strong>GLM</strong><span>ZCode</span><p>Fixed tide chart labels</p></div><em>Done</em></div>
+      </div>
+      <div class="try" aria-hidden="true"><svg><use href="#spark"/></svg><span>Try it here</span></div>
+    </div>
+    <p class="caption"><strong>Interactive demo</strong><span>Click Allow or Deny. No commands run.</span></p>
+    <noscript>Enable JavaScript to try the demo and change themes.</noscript>
+  </section>
+  <section id="themes" class="wrap split">
+    <div class="chooser">
+      <p class="kicker">The theme gallery</p>
+      <h2>One notch. <span>23 looks.</span></h2>
+      <p>These are real screenshots. In Settings → Appearance, pick a different theme for the app, the notch and the desktop widget.</p>
+      <div id="themes-list" role="group" aria-label="Choose a theme">
+          <button type="button" data-theme="pixel" aria-pressed="true" style="--a:#342e7c;--b:#79a1ff;--c:#ffd16b"><i aria-hidden="true"></i>Pixel</button>
+          <button type="button" data-theme="sakura" aria-pressed="false" style="--a:#743e64;--b:#ff9cbe;--c:#ffe6cc"><i aria-hidden="true"></i>Sakura</button>
+          <button type="button" data-theme="glass" aria-pressed="false" style="--a:#436795;--b:#8ecbfc;--c:#e0f7ff"><i aria-hidden="true"></i>Liquid Glass</button>
+          <button type="button" data-theme="ducks" aria-pressed="false" style="--a:#1574ab;--b:#44d8e6;--c:#ffd033"><i aria-hidden="true"></i>Rubber Ducks</button>
+          <button type="button" data-theme="kintsugi" aria-pressed="false" style="--a:#25283d;--b:#997040;--c:#f4d889"><i aria-hidden="true"></i>Kintsugi</button>
+          <button type="button" data-theme="aurora" aria-pressed="false" style="--a:#1e2960;--b:#776bdb;--c:#57fabe"><i aria-hidden="true"></i>Northern Lights</button>
+          <button type="button" data-theme="paper" aria-pressed="false" style="--a:#ae6839;--b:#e7c49c;--c:#fff3d8"><i aria-hidden="true"></i>Paper</button>
+          <button type="button" data-theme="synthwave" aria-pressed="false" style="--a:#6312be;--b:#f647c1;--c:#56e7fb"><i aria-hidden="true"></i>Synthwave</button>
+          <button type="button" data-theme="blueprint" aria-pressed="false" style="--a:#143b9b;--b:#4a9cfb;--c:#bce2ff"><i aria-hidden="true"></i>Blueprint</button>
+          <button type="button" data-theme="matcha" aria-pressed="false" style="--a:#2a5b44;--b:#9cca82;--c:#f7efd5"><i aria-hidden="true"></i>Matcha</button>
+          <button type="button" data-theme="observatory" aria-pressed="false" style="--a:#1c2358;--b:#7479e6;--c:#dbbc72"><i aria-hidden="true"></i>Observatory</button>
+          <button type="button" data-theme="terminal" aria-pressed="false" style="--a:#1f1f23;--b:#6d6d73;--c:#f5ad50"><i aria-hidden="true"></i>Terminal</button>
+          <button type="button" data-theme="cassette" aria-pressed="false" style="--a:#503774;--b:#ec596e;--c:#feb861"><i aria-hidden="true"></i>Cassette</button>
+          <button type="button" data-theme="reef" aria-pressed="false" style="--a:#094565;--b:#13ccbf;--c:#ff8c77"><i aria-hidden="true"></i>Coral Reef</button>
+          <button type="button" data-theme="midnight" aria-pressed="false" style="--a:#25244b;--b:#6853bf;--c:#bfa6ff"><i aria-hidden="true"></i>Midnight</button>
+          <button type="button" data-theme="brutal" aria-pressed="false" style="--a:#33333b;--b:#e5e2dc;--c:#f6ed33"><i aria-hidden="true"></i>Brutalism</button>
+          <button type="button" data-theme="risograph" aria-pressed="false" style="--a:#2b58a3;--b:#ff603e;--c:#fce4c3"><i aria-hidden="true"></i>Risograph</button>
+          <button type="button" data-theme="console" aria-pressed="false" style="--a:#324340;--b:#85ada6;--c:#f8ab6a"><i aria-hidden="true"></i>Console</button>
+          <button type="button" data-theme="metro" aria-pressed="false" style="--a:#df4251;--b:#58ae91;--c:#f0cb57"><i aria-hidden="true"></i>Metro</button>
+          <button type="button" data-theme="wasteland" aria-pressed="false" style="--a:#403b28;--b:#ac8843;--c:#d1f083"><i aria-hidden="true"></i>Wasteland</button>
+          <button type="button" data-theme="phosphor" aria-pressed="false" style="--a:#173721;--b:#4aa857;--c:#9bff83"><i aria-hidden="true"></i>Phosphor</button>
+          <button type="button" data-theme="cathedral" aria-pressed="false" style="--a:#4347b6;--b:#c23d6f;--c:#f5c267"><i aria-hidden="true"></i>Stained Glass</button>
+          <button type="button" data-theme="hologram" aria-pressed="false" style="--a:#454387;--b:#55e2ec;--c:#d29bfe"><i aria-hidden="true"></i>Hologram</button>
+      </div>
+    </div>
+    <div class="preview">
+      <div class="frame"><img loading="lazy" decoding="async" id="sample" width="824" height="980" alt="Agent Notch in Pixel" src="./media/themes/pixel.webp"></div>
+      <div class="pager">
+        <button id="prev" aria-label="Previous theme"><svg><use href="#arrow"/></svg></button>
+        <strong aria-live="polite" id="current">Pixel</strong>
+        <button id="next" aria-label="Next theme"><svg><use href="#arrow"/></svg></button>
+      </div>
+      <div class="save">
+        <button class="btn small" id="share"><svg><use href="#link"/></svg>Copy link</button>
+        <button class="btn small" id="save"><svg><use href="#download"/></svg>Save card</button>
+      </div>
+    </div>
+  </section>
+  <section id="replay" class="wrap">
+    <div class="story">
+      <div>
+        <p class="kicker">My day</p>
+        <h2>Your day in pixels</h2>
+      </div>
+      <p>Each building is a project. Drag through a sample day and watch the harbor change. In the app, press <kbd>⌃⌥K</kbd> and open My day to export your own GIF without project names, commands or messages.</p>
+    </div>
+    <div class="strip" role="img" aria-label="A pixel harbor changes from morning to night as agents work"></div>
+    <div class="controls">
+      <button id="play" class="btn small" aria-pressed="false">Play</button>
+      <input id="time" type="range" min="0" max="96" step="1" value="0" aria-label="Time of day">
+      <a class="btn small" href="./media/day.gif" download="Agent-Notch-Day.gif"><svg><use href="#download"/></svg>Sample GIF</a>
+    </div>
+  </section>
+  <section id="install" class="wrap split">
+    <div>
+      <p class="kicker">Getting started</p>
+      <h2>On your Mac</h2>
+      <p>macOS 14 or later on Apple silicon. No notch? Agent Notch lives in your menu bar.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg"><svg><use href="#download"/></svg>Download DMG</a>
+        <a class="text-link" href="https://github.com/Forichok/Agent-Notch/releases/latest">Release notes ↗</a>
+        <button class="btn brew" aria-label="Copy Homebrew command brew install --cask forichok/tap/agent-notch"><code>brew install --cask forichok/tap/agent-notch</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      </div>
+    </div>
+    <ol>
+      <li><h3>Open Agent Notch</h3>
+        <p>Use Homebrew or drag the app from the DMG to Applications. This build isn’t notarized by Apple. If macOS blocks it, verify the <a href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/SHA256SUMS.txt">download</a> before choosing Open Anyway in System Settings → Privacy &amp; Security.</p>
+      </li>
+      <li><h3>Start a session</h3>
+        <p>Give Claude Code, Codex or GLM in ZCode a task. Click the notch or press <kbd>⌃⌥A</kbd> to see your agents. Find a session with <kbd>⌃⌥K</kbd>.</p>
+      </li>
+      <li><h3>Want to answer from the notch?</h3>
+        <p>Under Settings → Connection, click Connect for the agent you use. In Codex, trust <code>notch-hook</code> once via <code>/hooks</code>. In ZCode, start a new session. Check the connection with Test request.</p>
+      </li>
+    </ol>
+  </section>
+  <section id="faq" class="wrap split">
+    <div><p class="kicker">FAQ</p><h2>Before you start</h2>
+      <a class="text-link" href="https://github.com/Forichok/Agent-Notch#readme">Read the full guide ↗</a>
+    </div>
+    <div>
+      <details><summary>What leaves my Mac?</summary><p>Agent Notch reads local session logs and the ZCode database. It doesn’t upload your code, prompts or history. It contacts GitHub when you check for updates. Your coding tools have their own network settings.</p></details>
+      <details><summary>Do I have to install hooks?</summary><p>No. You can see activity right away. Connect hooks if you want to approve commands here. Claude Code also lets you answer questions and review plans.</p></details>
+      <details><summary>What if I miss a request?</summary><p>After 100 seconds Agent Notch hands the decision back to the agent. Silence never grants permission. ZCode shows its own prompt at the same time and takes the first answer.</p></details>
+      <details><summary>Can I share the pixel harbor?</summary><p>Press <kbd>⌃⌥K</kbd>, open My day and export a GIF. It shows the harbor and the clock. Project names, commands and messages stay out of the animation.</p></details>
+    </div>
+  </section>
+  <section class="ending wrap">
+    <svg aria-hidden="true"><use href="#spark"/></svg>
+    <h2>Did Agent Notch save you a tab switch?</h2>
+    <p>A star helps other developers find the project.</p>
+    <a class="btn github" href="https://github.com/Forichok/Agent-Notch"><svg><use href="#star"/></svg>Star on GitHub</a>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><img width="38" height="38" src="./media/icon.png" alt="">Agent Notch</a>
+  <a href="https://github.com/Forichok/Agent-Notch/blob/master/LICENSE">MIT license</a><a href="https://github.com/Forichok/Agent-Notch/issues">Report an issue</a><a href="https://github.com/Forichok/Agent-Notch">GitHub ↗</a>
+</footer>
+<div id="toast" role="status"></div>
+</body>
+</html>
