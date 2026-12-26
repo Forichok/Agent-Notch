@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex subagents and long-running turns could ask you to approve commands that Codex was set to review itself. Agent Notch now checks the active turn in the right session and leaves confirmed automatic reviews to Codex.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added

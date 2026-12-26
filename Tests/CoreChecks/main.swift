@@ -83,6 +83,8 @@ if ProcessInfo.processInfo.environment["NOTCH_EXPECTED_FAIL"] == "1" {
 Loc.forced = .ru
 run("updateLaunchModes") { UpdateChecks().launchModes() }
 run("codexAutomaticReviewRouting") { try HookTests().testCodexAutomaticReviewDoesNotWaitForAHuman() }
+run("codexAutomaticReviewInLongTurns") { try HookTests().testCodexAutomaticReviewInLongTurns() }
+run("codexSubagentApproval") { try HookTests().testCodexChildApprovalUsesItsOwnTurn() }
 run("codexAutomaticMCPRoundTrip") { try HookTests().testCodexAutomaticMCPReturnsToCodexWithoutAPrompt() }
 let l = LogTests(), t = TreeTests(), w = WingTests()
 run("watcherTargetedPaths") { try FileWatcherChecks().changedPathsAndLiveness() }
