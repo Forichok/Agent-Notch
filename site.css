@@ -48,7 +48,7 @@ nav a,#language,footer { color:#c6c5cf; font-size:14px; font-weight:630 }
 .brew svg { color:var(--muted); width:17px }
 .brew code:before { content:"$ "; color:var(--peach) }
 code,kbd { font-family:var(--mono) }
-.intro { text-align:center; position:relative; isolation:isolate; padding:52px 0 42px }
+.intro { text-align:center; position:relative; isolation:isolate; padding:37px 0 28px }
 .sky { position:absolute; pointer-events:none; inset:0 -4%; overflow:hidden; z-index:-1; color:#f8ccaa }
 .sky i { position:absolute; background:currentColor; width:2px; height:2px }
 .sky svg { position:absolute; filter:drop-shadow(0 0 8px #f4c18c66) }
@@ -63,7 +63,7 @@ h1>svg { position:absolute; width:.34em; height:.34em; right:-.48em; top:0; colo
 #demo { position:relative }
 .screen {
   font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
-  isolation:isolate; position:relative; background:#282156; height:clamp(422px,35vw,452px);
+  isolation:isolate; position:relative; background:#282156;
   border:9px solid #050509; border-radius:32px; box-shadow:0 0 0 1px #91889c,0 0 0 3px #353340,0 34px 68px -22px #000b,0 -10px 135px -57px #b48cff77;
   overflow:hidden; color:white
 }
@@ -93,37 +93,6 @@ h1>svg { position:absolute; width:.34em; height:.34em; right:-.48em; top:0; colo
 .glm { color:#9bdf88 }
 .glm:before { clip-path:polygon(18% 13%,99% 13%,99% 31%,81% 31%,81% 47%,64% 47%,64% 63%,47% 63%,47% 68%,88% 68%,88% 87%,4% 87%,4% 69%,22% 69%,22% 53%,39% 53%,39% 37%,56% 37%,56% 32%,18% 32%) }
 .wing .pixel { width:14px; height:14px }
-.wing .claude { color:#ffcd62 }
-#panel,#peek { width:min(382px,94%); position:absolute; top:33px; left:50%; transform:translateX(-50%); box-shadow:0 18px 34px #06021866,0 2px 6px #0a031738; border-radius:20px; background:linear-gradient(145deg,#191920fa,#101016f7); border:1px solid #ffffff2b; padding:0 12px 4px; font-weight:500; font-size:15px; animation:open .24s ease-out; transform-origin:top center }
-@keyframes open { from { opacity:0; transform:translate(-50%,-6px) scale(.96) } }
-#peek { width:min(270px,90%); padding:12px 16px; font-size:13px; font-weight:600; display:flex; align-items:center }
-#panel button { font-family:inherit; font-size:14px; font-weight:620; border-radius:8px; min-height:34px }
-.panel-top,.agent,.worker,.choices,.result { display:flex; align-items:center; gap:9px }
-.panel-top { margin:4px 3px 4px 6px; height:39px }
-.panel-top span { margin-left:auto }
-#reset { padding:6px; color:#bbb9c7 }
-#reset svg { width:17px; height:17px }
-#panel button:hover { background:#ffffff36; color:white }
-#panel span { color:#aaa9b6; font-size:13px }
-.ticket { padding:13px; border-radius:13px; background:#ffbe4811; border:1px solid #ffc05950 }
-#demo em { display:flex; align-items:center; gap:6px; margin-left:auto; font-style:normal; color:#ffcb6e; font-size:13px; font-weight:560 }
-#demo em:before { content:""; background:currentColor; width:7px; height:7px; border-radius:50% }
-[data-step=ask] .agent em:before { box-shadow:0 0 0 3px #ffcb6e20 }
-.ticket code { display:block; padding:9px 11px; margin:11px 0; border-radius:8px; background:#0005; color:#efeffb; font-size:14px }
-.ticket code:before { content:"$ "; color:#aaa6b6 }
-.choices button,.result button { background:#ffffff16; padding-inline:23px }
-#panel #allow { background:#ffbf62; color:#221600 }
-#panel #allow:hover { background:#ffd399 }
-.result button { margin-left:auto }
-.worker { margin-inline:6px; gap:11px; padding:12px 2px }
-.worker span { margin-left:8px }
-.worker p { color:#adacba; font-size:13px; line-height:1.4 }
-.worker+.worker { border-top:1px solid #ffffff15 }
-#demo .worker em,#demo [data-step=run] em:not(.worker+.worker em),#demo [data-step=done] .agent em { color:#78e6a1 }
-#demo .worker+.worker em { color:#bdbcc8 }
-#demo [data-step=deny] .agent em { color:#fda292 }
-.try { display:flex; align-items:center; position:absolute; bottom:17px; left:18px; padding:7px 13px; border-radius:100px; color:#fff9ed; font-size:13px; font-weight:550; gap:7px; background:#120d25b8; border:1px solid #ffffff35 }
-.try svg { color:var(--peach); width:14px }
 .caption { gap:9px; justify-content:center; color:var(--muted); margin:24px 0 0; font-size:14px; text-align:center; position:relative }
 .caption strong { color:#dddce6 }
 .split { display:grid; grid-template-columns:1fr .97fr; gap:8%; align-items:start; border-bottom:1px solid var(--line); padding-block:104px }
@@ -163,10 +132,10 @@ p a,.text-link { color:var(--fg); text-decoration:underline; text-decoration-col
 #install .actions { justify-content:flex-start; margin-top:36px; gap:14px 20px }
 #install .actions .brew { flex:none }
 #install .text-link { font-size:14px }
-ol { list-style:none; padding:0; counter-reset:step }
-li { counter-increment:step; margin:0 0 36px 55px; position:relative }
-li:last-child { margin-bottom:0 }
-li:before { content:counter(step); position:absolute; top:-5px; left:-55px; display:grid; place-items:center; width:36px; height:36px; background:#ffb3850e; color:var(--peach); border:1px solid #ffb3853b; border-radius:12px; font:600 15px var(--mono) }
+#install ol { list-style:none; padding:0; counter-reset:step }
+#install li { counter-increment:step; margin:0 0 36px 55px; position:relative }
+#install li:last-child { margin-bottom:0 }
+#install li:before { content:counter(step); position:absolute; top:-5px; left:-55px; display:grid; place-items:center; width:36px; height:36px; background:#ffb3850e; color:var(--peach); border:1px solid #ffb3853b; border-radius:12px; font:600 15px var(--mono) }
 .split li p:not(.kicker),.split details p:not(.kicker) { font-size:15px; max-width:none; line-height:1.7 }
 li code,kbd,details code { font-size:.91em; color:#ded6f5 }
 kbd { border:1px solid #ffffff20; background:#ffffff0b; border-radius:5px; padding:1px 5px; white-space:nowrap; font-family:system-ui,sans-serif }
@@ -189,14 +158,11 @@ footer .brand { margin-right:auto; font-size:18px }
   nav { gap:19px }
   .wrap { width:92% }
   .intro { padding:46px 0 40px }
-  .screen { height:395px }
-  .wall { object-fit:fill }
   #themes,.split { gap:4%; padding-block:78px }
   .split { grid-template-columns:1fr 1fr }
   #themes-list button { font-size:12px; padding:7px 10px; gap:6px }
   #themes-list i { width:16px; height:13px }
   .brew { padding-inline:14px; font-size:12px; gap:10px }
-  .try { bottom:14px; left:12px }
 }
 @media(max-width:980px) {
   .menu span:last-of-type { display:none }
@@ -223,7 +189,6 @@ footer .brand { margin-right:auto; font-size:18px }
   #themes .chooser .kicker { margin-bottom:-27px }
   #themes .chooser h2 { margin-bottom:-25px }
   #themes-list { order:3; justify-content:center; margin-top:-12px }
-  .try { display:none }
   .brand { font-size:18px; gap:3px }
   .brand img { width:41px; height:41px }
   .top-actions { gap:14px }
@@ -253,16 +218,9 @@ footer .brand { margin-right:auto; font-size:18px }
   #install .actions { align-items:start; flex-wrap:wrap; flex-direction:row; margin-top:24px }
   #install .actions .brew { order:-1; width:min(100%,380px) }
   .wall { width:165%; left:-32.5%; object-fit:cover }
-  .screen { height:415px }
   .menu strong:first-of-type,.menu svg:nth-last-child(3) { display:none }
   .menu { gap:8px; font-size:11px; padding-inline:11px }
   #notch { width:112px }
-  #panel,#peek { top:35px }
-  #panel { padding-inline:9px; font-size:14px }
-  #panel button { min-height:39px }
-  .ticket { padding:12px }
-  .agent { gap:7px }
-  #panel span,#demo em { font-size:12px }
   .brand img { width:36px; height:36px }
   .brand { font-size:17px }
   header .btn.small { font-size:12px; gap:6px; padding-inline:11px; min-height:37px }
@@ -285,10 +243,6 @@ footer .brand { margin-right:auto; font-size:18px }
   .save { gap:6px }
   .save .btn { padding-inline:9px; font-size:12px; gap:5px }
   #notch { width:92px }
-  .worker { margin-inline:4px; gap:7px }
-  .worker p { font-size:12px }
-  #panel .agent span { display:none }
-  .choices button,.result button { flex:1; padding-inline:8px }
 }
 @media(max-width:350px) {
   .menu>svg:first-of-type { display:none }
