@@ -98,6 +98,8 @@ Pasting goes through the clipboard and a ⌘V the app presses, so it needs Acces
 
 ## Agents' house on the desktop
 
+[Explore the house in your browser](https://forichok.github.io/Agent-Notch/?demo=house#demo). Click a room to zoom in.
+
 An optional animated pixel wallpaper: every project is a room, every agent walks around in it. Click a room or pinch to fly to it, Esc or a click outside goes back to the overview. Rooms show context batteries, limit tanks and a spend piggy bank.
 
 <img src="assets/readme/agent-house.gif" width="820" alt="The agents' house on the desktop: rooms on islands above a pixel city, the view flies in to one room and back">
@@ -110,7 +112,7 @@ The same house also comes as a screen saver, **Agent Notch House**. macOS lets n
 
 Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open. Click either to open or close the list, even with hover previews turned off.
 
-[Preview the 23 themes](https://forichok.github.io/Agent-Notch/#themes) and save a postcard of your favorite. In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
+[Preview the 23 themes](https://forichok.github.io/Agent-Notch/#themes) and save a postcard of your favorite. In [**Settings → Appearance**](https://forichok.github.io/Agent-Notch/?demo=settings#demo), pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
 
 <img src="assets/screens/themes.png" width="720" alt="The app uses Pixel, the notch uses Observatory, and the widget follows the app.">
 
