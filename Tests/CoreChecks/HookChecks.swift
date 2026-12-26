@@ -57,6 +57,13 @@ struct HookTests {
             try (meta + "\n" + context("t", "auto_review") + "\n" + suffix).write(to: path, atomically: true, encoding: .utf8)
             XCTAssertTrue(try event().waitsForAnswer)
         }
+        let link = path.appendingPathExtension("link")
+        try (meta + "\n" + context("t", "auto_review") + "\n").write(to: path, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: path)
+        defer { try? FileManager.default.removeItem(at: link) }
+        payload["transcript_path"] = link.path
+        XCTAssertTrue(try event().waitsForAnswer)
+        payload["transcript_path"] = path.path
         try "malformed\n".write(to: path, atomically: true, encoding: .utf8)
         XCTAssertTrue(try event().waitsForAnswer)
         try FileManager.default.removeItem(at: path)
@@ -65,6 +72,34 @@ struct HookTests {
         let started = Date()
         XCTAssertTrue(try event().waitsForAnswer)
         XCTAssertTrue(Date().timeIntervalSince(started) < 1)
+    }
+
+    func testCodexAutomaticReviewInLongTurns() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jsonl")
+        defer { try? FileManager.default.removeItem(at: path) }
+        let payload: [String: Any] = ["session_id": "s", "turn_id": "t", "hook_event_name": "PermissionRequest",
+                                      "tool_name": "write_stdin", "transcript_path": path.path]
+        let meta = #"{"type":"session_meta","payload":{"id":"s"}}"# + "\n"
+        let largeMeta = #"{"type":"session_meta","payload":{"id":"s","instructions":"\#(String(repeating: "a", count: 96 << 10))"}}"# + "\n"
+        let automatic = #"{"type":"turn_context","payload":{"turn_id":"t","approvals_reviewer":"auto_review"}}"# + "\n"
+        let manual = #"{"type":"turn_context","payload":{"turn_id":"t","approvals_reviewer":"user"}}"# + "\n"
+        let output = #"{"type":"response_item","payload":{"output":"\#(String(repeating: "x", count: 512 << 10))"}}"# + "\n"
+        let tail = String(repeating: output, count: 28)
+        func waits(_ transcript: String) throws -> Bool {
+            try transcript.write(to: path, atomically: true, encoding: .utf8)
+            return try XCTUnwrap(HookEvent(vendor: .codex, payload: payload)).waitsForAnswer
+        }
+        XCTAssertFalse(try waits(largeMeta + automatic))
+        XCTAssertFalse(try waits(meta + automatic + tail))
+        XCTAssertTrue(try waits(meta + automatic + manual + tail))
+        XCTAssertTrue(try waits(meta + automatic + "malformed\n" + tail))
+        // A later context that crosses a read boundary must still take precedence.
+        let split = String(repeating: " ", count: 300 << 10)
+        XCTAssertTrue(try waits(meta + automatic + split + manual))
+        XCTAssertFalse(try waits(meta + manual + split + automatic))
+        XCTAssertTrue(try waits(meta + automatic + #"{"type":"turn_context","payload":null}"# + "\n"))
+        XCTAssertTrue(try waits(meta + automatic + #"{"type":null,"payload":{"approvals_reviewer":"user"}}"# + "\n"))
+        XCTAssertTrue(try waits(meta + automatic + #"{"type":"session_meta","payload":{"id":"other"}}"# + "\n"))
     }
 
     func testCodexAutomaticMCPReturnsToCodexWithoutAPrompt() throws {
