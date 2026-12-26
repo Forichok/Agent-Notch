@@ -22,7 +22,7 @@ def check(locale, home, downloads):
     browser("open", home + locale + "?theme=aurora#themes")
     browser("wait", "#sample")
     assert evaluate("document.documentElement.lang") == ("ru" if locale else "en")
-    assert evaluate("document.querySelector('[aria-pressed=true]').dataset.theme") == "aurora"
+    assert evaluate("document.querySelector('#themes-list [aria-pressed=true]').dataset.theme") == "aurora"
     assert evaluate("document.querySelector('#sample').decode().then(()=>true)")
     for width in [320, 390, 768, 912, 1024, 1440]:
         browser("set", "viewport", width, 900)

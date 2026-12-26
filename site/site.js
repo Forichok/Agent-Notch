@@ -36,56 +36,6 @@
     sky.append(star);
   }
 
-  // This state machine is local to the example. It has no command or agent interface.
-  const screen = $('.screen');
-  const notch = $('#notch');
-  const panel = $('#panel');
-  const peek = $('#peek');
-  const stateNames = {
-    ask: t('Permission', 'Разрешение'), run: t('Working', 'Работает'),
-    done: t('Done', 'Готово'), deny: t('Denied', 'Отклонено')
-  };
-  const hints = {
-    ask: t('Try Allow or Deny', 'Выберите ответ'),
-    run: t('Running sample tests…', 'Тесты в демо…'),
-    done: t('Tests passed', 'Тесты прошли'),
-    deny: t('Command skipped', 'Команда пропущена')
-  };
-  let timer;
-  function update(step) {
-    clearTimeout(timer);
-    screen.dataset.step = step;
-    $('.agent em').textContent = stateNames[step];
-    $('#peek em').textContent = stateNames[step];
-    $('.choices').hidden = step !== 'ask';
-    $('.result').hidden = step === 'ask';
-    $('.result span').textContent = step === 'done' ? t('12 tests passed', '12 тестов прошли') : hints[step];
-    if (!panel.hidden) $('.try span').textContent = hints[step];
-    if (step === 'run') timer = setTimeout(() => update('done'), 1750);
-  }
-  function toggle(open) {
-    panel.hidden = !open;
-    peek.hidden = true;
-    notch.setAttribute('aria-expanded', String(open));
-    $('.try span').textContent = open ? hints[screen.dataset.step] : t('Click the notch', 'Нажмите на чёлку');
-  }
-  notch.addEventListener('click', () => toggle(panel.hidden));
-  notch.addEventListener('pointerenter', event => {
-    if (event.pointerType === 'mouse' && panel.hidden) peek.hidden = false;
-  });
-  notch.addEventListener('pointerleave', () => { peek.hidden = true; });
-  screen.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { toggle(false); notch.focus({preventScroll: true}); }
-  });
-  function act(step) {
-    update(step);
-    (step === 'ask' ? $('#allow') : $('#again')).focus({preventScroll: true});
-  }
-  $('#allow').onclick = () => act('run');
-  $('#deny').onclick = () => act('deny');
-  $('#again').onclick = $('#reset').onclick = () => act('ask');
-  update('ask');
-
   // The app exports 97 discrete frames. Play only on request, and stop offscreen.
   const strip = $('.strip');
   const time = $('#time');
@@ -137,6 +87,7 @@
     locale.hash = rewrite ? 'themes' : location.hash;
     $('#language').href = locale.href;
     if (rewrite) {
+      document.dispatchEvent(new CustomEvent('notch:gallery', {detail:theme}));
       const next = new URL(location.href);
       next.searchParams.set('theme', theme);
       next.hash = 'themes';
@@ -149,6 +100,10 @@
   });
   const picked = tabs.findIndex(tab => tab.dataset.theme === url.searchParams.get('theme'));
   choose(Math.max(0, picked), false);
+  document.addEventListener('notch:theme', event => {
+    const index = tabs.findIndex(tab => tab.dataset.theme === event.detail);
+    if (index >= 0) choose(index, false);
+  });
   $('#prev').onclick = () => choose(current - 1);
   $('#next').onclick = () => choose(current + 1);
   tabs.forEach((tab, index) => {

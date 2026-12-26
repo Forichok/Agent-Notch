@@ -12,7 +12,11 @@
   <link rel="alternate" hreflang="x-default" href="{{web}}">
   <link rel="icon" href="{{base}}media/icon.png">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="{{base}}media/type/manrope-latin-wght-normal.woff2">
-  <link rel="stylesheet" href="{{base}}site.css">
+  <link rel="stylesheet" href="{{base}}site.css?v=2">
+  <link rel="stylesheet" href="{{base}}skins.css">
+  <link rel="stylesheet" href="{{base}}demo.css">
+  <link rel="stylesheet" href="{{base}}settings.css">
+  <link rel="stylesheet" href="{{base}}desk.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agent Notch">
   <meta property="og:title" content="{{title}}">
@@ -26,7 +30,12 @@
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{{schema}}</script>
   <script defer src="{{base}}postcard.js"></script>
-  <script defer src="{{base}}site.js"></script>
+  <script defer src="{{base}}site.js?v=2"></script>
+  <script defer src="{{base}}house.js"></script>
+  <script defer src="{{base}}desk.js"></script>
+  <script defer src="{{base}}library.js"></script>
+  <script defer src="{{base}}settings.js"></script>
+  <script defer src="{{base}}demo.js"></script>
 </head>
 <body data-base="{{base}}">
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -60,40 +69,7 @@
     </div>
     <p class="fine">[[Free &amp; open source|Бесплатно, открытый код]] <b>·</b> macOS&nbsp;14+ <b>·</b> Apple silicon <b>·</b> <a href="{{repo}}/releases/tag/v{{version}}">v{{version}} ↗</a></p>
   </section>
-  <section id="demo" class="wrap" aria-label="[[Interactive demo with sample data|Демо на вымышленных проектах]]">
-    <div class="screen" data-step="ask">
-      <img class="wall" src="{{base}}media/harbor.png" fetchpriority="high" width="640" height="250" alt="">
-      <div class="menu" aria-hidden="true">
-        <svg><use href="#apple"/></svg><strong>Finder</strong><span>[[File|Файл]]</span><span>[[Edit|Правка]]</span><span>[[View|Вид]]</span>
-        <i></i>
-        <svg viewBox="0 0 26 18"><rect x="1" y="4" width="21" height="11" rx="3"/><path d="M25 8v3"/><path fill="currentColor" d="M4 7h13v5H4z"/></svg>
-        <svg viewBox="0 0 20 18"><path d="M1 6q9-8 18 0M4 9q6-5 12 0M7 12q3-3 6 0M10 15h.1"/></svg>
-        <strong>9:41</strong>
-      </div>
-      <button id="notch" aria-controls="panel" aria-expanded="true" aria-label="[[Show or hide agents|Открыть или закрыть список агентов]]">
-        <span class="wing"><i class="pixel claude"></i><i class="pixel codex"></i><i class="pixel glm"></i></span>
-        <span class="lens"></span>
-      </button>
-      <div id="peek" hidden>Claude Code · Atlas <em>[[Needs you|Ждёт вас]]</em></div>
-      <div id="panel">
-        <div class="panel-top"><strong>Agent Notch</strong><span>[[3 agents|3 агента]]</span><button id="reset" title="[[Replay demo|Начать заново]]" aria-label="[[Replay demo|Начать заново]]"><svg><use href="#rewind"/></svg></button></div>
-        <div class="ticket">
-          <div class="agent"><i class="pixel claude"></i><strong>Claude Code</strong><span>Atlas</span><em aria-live="polite">[[Permission|Разрешение]]</em></div>
-          <code>npm test -- trails</code>
-          <div class="choices">
-            <button id="allow">[[Allow|Разрешить]]</button>
-            <button id="deny">[[Deny|Отклонить]]</button>
-          </div>
-          <div class="result" hidden><span role="status"></span><button id="again">[[Replay|Повторить]]</button></div>
-        </div>
-        <div class="worker"><i class="pixel codex"></i><div><strong>Codex</strong><span>Atlas</span><p>[[Adding offline maps|Добавляет офлайн-карты]]</p></div><em>[[Working|Работает]]</em></div>
-        <div class="worker"><i class="pixel glm"></i><div><strong>GLM</strong><span>ZCode</span><p>[[Fixed tide chart labels|Исправил подписи на графике]]</p></div><em>[[Done|Готово]]</em></div>
-      </div>
-      <div class="try" aria-hidden="true"><svg><use href="#spark"/></svg><span>[[Try it here|Попробуйте]]</span></div>
-    </div>
-    <p class="caption"><strong>[[Interactive demo|Интерактивное демо]]</strong><span>[[Click Allow or Deny. No commands run.|Нажмите «Разрешить» или «Отклонить». Команда не запустится.]]</span></p>
-    <noscript>[[Enable JavaScript to try the demo and change themes.|Включите JavaScript для демо и выбора тем.]]</noscript>
-  </section>
+  {{demo}}
   <section id="themes" class="wrap split">
     <div class="chooser">
       <p class="kicker">[[The theme gallery|Галерея тем]]</p>
@@ -110,6 +86,7 @@
         <strong aria-live="polite" id="current">[[Pixel|Пиксель]]</strong>
         <button id="next" aria-label="[[Next theme|Следующая тема]]"><svg><use href="#arrow"/></svg></button>
       </div>
+      <button id="apply-theme" class="btn small"><svg><use href="#arrow"/></svg>[[Try this theme in the demo|Примерить в демо]]</button>
       <div class="save">
         <button class="btn small" id="share"><svg><use href="#link"/></svg>[[Copy link|Ссылка на тему]]</button>
         <button class="btn small" id="save"><svg><use href="#download"/></svg>[[Save card|Скачать открытку]]</button>

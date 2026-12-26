@@ -1,0 +1,51 @@
+<section id="demo" class="wrap" aria-label="[[Interactive demo|Интерактивное демо]]">
+    <div id="nd-stage">
+      <div id="nd-controls" role="group" aria-label="[[Demo controls|Управление демо]]">
+        <h2 class="nd-live">[[Interactive demo|Живое демо]]</h2>
+        <label class="nd-scenario"><span data-glyph="scenes"></span>
+          <select id="scenario" aria-label="[[Scenario|Сценарий]]">
+            <option value="request">[[Permission|Разрешение]]</option>
+            <option value="question">[[Question|Вопрос]]</option>
+            <option value="plan">[[Plan review|План]]</option>
+            <option value="issue">[[Failed check|Ошибка]]</option>
+            <option value="auto">[[Auto review|Автопроверка]]</option>
+            <option value="busy">[[Busy day|Много агентов]]</option>
+          </select><span data-glyph="down"></span>
+        </label>
+        <button id="reset" title="[[Replay current scenario|Повторить сценарий]]" aria-label="[[Replay current scenario|Повторить сценарий]]"><span data-glyph="reset"></span></button>
+        <button id="settings" aria-controls="nd-settings" aria-expanded="false"><span data-glyph="gear"></span>[[Settings|Настройки]]</button>
+        <button id="expand" aria-label="[[Full screen|Во весь экран]]"><span data-glyph="expand"></span></button>
+      </div>
+    <div class="screen" data-step="ask" data-view="list">
+      <img class="wall" src="{{base}}media/harbor.png" fetchpriority="high" width="640" height="250" alt="">
+      <div id="nd-house" hidden></div>
+      <div class="menu" aria-hidden="true">
+        <svg><use href="#apple"/></svg><strong>Finder</strong><span>[[File|Файл]]</span><span>[[Edit|Правка]]</span><span>[[View|Вид]]</span>
+        <i></i>
+        <svg viewBox="0 0 26 18"><rect x="1" y="4" width="21" height="11" rx="3"/><path d="M25 8v3"/><path fill="currentColor" d="M4 7h13v5H4z"/></svg>
+        <svg viewBox="0 0 20 18"><path d="M1 6q9-8 18 0M4 9q6-5 12 0M7 12q3-3 6 0M10 15h.1"/></svg>
+        <strong>9:41</strong>
+      </div>
+      <button id="notch" aria-controls="panel" aria-expanded="true" aria-label="[[Show or hide agents|Открыть или закрыть список агентов]]">
+        <span class="wing"></span><span class="lens"></span>
+      </button>
+      <div id="peek" class="skin" hidden></div>
+      <div id="nd-widget" class="skin" hidden></div>
+      <div id="panel" class="skin" aria-label="[[Agent list|Список агентов]]" role="region"></div>
+      <div id="nd-detail" class="skin" hidden role="region" aria-label="[[Workspace|Рабочее пространство]]"></div>
+      <div id="nd-settings" role="region" aria-label="[[Demo settings|Настройки демо]]" hidden></div>
+      <div id="nd-house-tools" hidden></div>
+      <div id="nd-tip" role="status" aria-live="polite"></div>
+    </div>
+    <div class="caption">
+      <span>[[Click a session to explore it. All data is simulated.|Нажмите на сессию, чтобы увидеть детали. Данные в демо вымышленные.]]</span>
+      <div class="nd-launch">
+        <button data-act="house" id="nd-launch-house"><span data-glyph="house"></span>[[House|Дом агентов]]</button>
+        <button data-act="day"><span data-glyph="day"></span>[[My day|Мой день]]</button>
+        <button data-act="prompts"><span data-glyph="prompts"></span>[[Prompts|Промпты]]</button>
+      </div>
+    </div>
+    </div>
+    <dialog id="nd-full" aria-label="[[Agent Notch demo|Демо Agent Notch]]"></dialog>
+    <noscript>[[Enable JavaScript to try the demo and change themes.|Включите JavaScript для демо и выбора тем.]]</noscript>
+  </section>

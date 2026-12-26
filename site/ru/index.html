@@ -12,7 +12,11 @@
   <link rel="alternate" hreflang="x-default" href="https://forichok.github.io/Agent-Notch/">
   <link rel="icon" href="../media/icon.png">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="../media/type/manrope-latin-wght-normal.woff2">
-  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../site.css?v=2">
+  <link rel="stylesheet" href="../skins.css">
+  <link rel="stylesheet" href="../demo.css">
+  <link rel="stylesheet" href="../settings.css">
+  <link rel="stylesheet" href="../desk.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agent Notch">
   <meta property="og:title" content="Agent Notch — Claude Code, Codex и ZCode в чёлке MacBook">
@@ -26,7 +30,12 @@
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Agent Notch", "url": "https://forichok.github.io/Agent-Notch/ru/", "description": "Следите за работой агентов и разрешайте команды прямо из чёлки или строки меню Mac. Попробуйте демо и выберите одну из 23 тем. Бесплатно, с открытым кодом.", "inLanguage": "ru", "operatingSystem": "macOS 14 or later", "processorRequirements": "Apple silicon", "applicationCategory": "DeveloperApplication", "softwareVersion": "0.8.0", "downloadUrl": "https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg", "image": "https://forichok.github.io/Agent-Notch/media/preview-ru.png", "license": "https://github.com/Forichok/Agent-Notch/blob/master/LICENSE", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
   <script defer src="../postcard.js"></script>
-  <script defer src="../site.js"></script>
+  <script defer src="../site.js?v=2"></script>
+  <script defer src="../house.js"></script>
+  <script defer src="../desk.js"></script>
+  <script defer src="../library.js"></script>
+  <script defer src="../settings.js"></script>
+  <script defer src="../demo.js"></script>
 </head>
 <body data-base="../">
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -60,9 +69,27 @@
     </div>
     <p class="fine">Бесплатно, открытый код <b>·</b> macOS&nbsp;14+ <b>·</b> Apple silicon <b>·</b> <a href="https://github.com/Forichok/Agent-Notch/releases/tag/v0.8.0">v0.8.0 ↗</a></p>
   </section>
-  <section id="demo" class="wrap" aria-label="Демо на вымышленных проектах">
-    <div class="screen" data-step="ask">
+  <section id="demo" class="wrap" aria-label="Интерактивное демо">
+    <div id="nd-stage">
+      <div id="nd-controls" role="group" aria-label="Управление демо">
+        <h2 class="nd-live">Живое демо</h2>
+        <label class="nd-scenario"><span data-glyph="scenes"></span>
+          <select id="scenario" aria-label="Сценарий">
+            <option value="request">Разрешение</option>
+            <option value="question">Вопрос</option>
+            <option value="plan">План</option>
+            <option value="issue">Ошибка</option>
+            <option value="auto">Автопроверка</option>
+            <option value="busy">Много агентов</option>
+          </select><span data-glyph="down"></span>
+        </label>
+        <button id="reset" title="Повторить сценарий" aria-label="Повторить сценарий"><span data-glyph="reset"></span></button>
+        <button id="settings" aria-controls="nd-settings" aria-expanded="false"><span data-glyph="gear"></span>Настройки</button>
+        <button id="expand" aria-label="Во весь экран"><span data-glyph="expand"></span></button>
+      </div>
+    <div class="screen" data-step="ask" data-view="list">
       <img class="wall" src="../media/harbor.png" fetchpriority="high" width="640" height="250" alt="">
+      <div id="nd-house" hidden></div>
       <div class="menu" aria-hidden="true">
         <svg><use href="#apple"/></svg><strong>Finder</strong><span>Файл</span><span>Правка</span><span>Вид</span>
         <i></i>
@@ -71,27 +98,26 @@
         <strong>9:41</strong>
       </div>
       <button id="notch" aria-controls="panel" aria-expanded="true" aria-label="Открыть или закрыть список агентов">
-        <span class="wing"><i class="pixel claude"></i><i class="pixel codex"></i><i class="pixel glm"></i></span>
-        <span class="lens"></span>
+        <span class="wing"></span><span class="lens"></span>
       </button>
-      <div id="peek" hidden>Claude Code · Atlas <em>Ждёт вас</em></div>
-      <div id="panel">
-        <div class="panel-top"><strong>Agent Notch</strong><span>3 агента</span><button id="reset" title="Начать заново" aria-label="Начать заново"><svg><use href="#rewind"/></svg></button></div>
-        <div class="ticket">
-          <div class="agent"><i class="pixel claude"></i><strong>Claude Code</strong><span>Atlas</span><em aria-live="polite">Разрешение</em></div>
-          <code>npm test -- trails</code>
-          <div class="choices">
-            <button id="allow">Разрешить</button>
-            <button id="deny">Отклонить</button>
-          </div>
-          <div class="result" hidden><span role="status"></span><button id="again">Повторить</button></div>
-        </div>
-        <div class="worker"><i class="pixel codex"></i><div><strong>Codex</strong><span>Atlas</span><p>Добавляет офлайн-карты</p></div><em>Работает</em></div>
-        <div class="worker"><i class="pixel glm"></i><div><strong>GLM</strong><span>ZCode</span><p>Исправил подписи на графике</p></div><em>Готово</em></div>
-      </div>
-      <div class="try" aria-hidden="true"><svg><use href="#spark"/></svg><span>Попробуйте</span></div>
+      <div id="peek" class="skin" hidden></div>
+      <div id="nd-widget" class="skin" hidden></div>
+      <div id="panel" class="skin" aria-label="Список агентов" role="region"></div>
+      <div id="nd-detail" class="skin" hidden role="region" aria-label="Рабочее пространство"></div>
+      <div id="nd-settings" role="region" aria-label="Настройки демо" hidden></div>
+      <div id="nd-house-tools" hidden></div>
+      <div id="nd-tip" role="status" aria-live="polite"></div>
     </div>
-    <p class="caption"><strong>Интерактивное демо</strong><span>Нажмите «Разрешить» или «Отклонить». Команда не запустится.</span></p>
+    <div class="caption">
+      <span>Нажмите на сессию, чтобы увидеть детали. Данные в демо вымышленные.</span>
+      <div class="nd-launch">
+        <button data-act="house" id="nd-launch-house"><span data-glyph="house"></span>Дом агентов</button>
+        <button data-act="day"><span data-glyph="day"></span>Мой день</button>
+        <button data-act="prompts"><span data-glyph="prompts"></span>Промпты</button>
+      </div>
+    </div>
+    </div>
+    <dialog id="nd-full" aria-label="Демо Agent Notch"></dialog>
     <noscript>Включите JavaScript для демо и выбора тем.</noscript>
   </section>
   <section id="themes" class="wrap split">
@@ -132,6 +158,7 @@
         <strong aria-live="polite" id="current">Пиксель</strong>
         <button id="next" aria-label="Следующая тема"><svg><use href="#arrow"/></svg></button>
       </div>
+      <button id="apply-theme" class="btn small"><svg><use href="#arrow"/></svg>Примерить в демо</button>
       <div class="save">
         <button class="btn small" id="share"><svg><use href="#link"/></svg>Ссылка на тему</button>
         <button class="btn small" id="save"><svg><use href="#download"/></svg>Скачать открытку</button>
