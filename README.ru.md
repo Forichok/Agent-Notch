@@ -1,29 +1,36 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" width="820" alt="Agent Notch. Метки агентов у «чёлки»: одна желтеет, из «чёлки» выпадает запрос, клик по Allow возвращает агента к работе">
-</picture>
+<a href="https://forichok.github.io/Agent-Notch/ru/#demo"><img src="site/media/preview-ru.png" width="900" alt="Попробуйте Agent Notch. Claude Code, Codex и GLM в ZCode под чёлкой MacBook."></a>
 
-<img src="assets/promo.webp" width="820" alt="Кадры из ролика: ноутбук на столе со списком агентов у «чёлки», крышка открывается на рассвете, тема перекрашивает комнату">
-
-[Смотреть ролик (72 с)](https://github.com/user-attachments/assets/e0233797-1f4f-46ff-a82c-b08d428b05c9) · [English](README.md)
+**[Попробовать демо](https://forichok.github.io/Agent-Notch/ru/#demo) · [Скачать для Mac](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) · [Выбрать тему](https://forichok.github.io/Agent-Notch/ru/#themes) · [English](README.md)**
 
 </div>
 
-Крыло слева от «чёлки» MacBook. Показывает, какие агенты Claude Code, Codex и GLM в ZCode работают на этом Mac, в каких проектах и кто кого запустил. Данные берутся из локальных журналов сессий `~/.claude/projects/**` и `~/.codex/sessions/**`, файлов статуса Claude Code, работающих процессов Codex exec и базы сессий ZCode `~/.zcode/cli/db/db.sqlite`. Приложение их читает (базу ZCode — только на чтение) и ничего никуда не отправляет.
+# Agent Notch
+
+Следите за **Claude Code, Codex и GLM в ZCode** прямо из чёлки MacBook. Если агент ждёт разрешения, вы увидите команду и сможете ответить, не переключая окно. На Mac без чёлки список открывается из строки меню.
 
 ## Установка
+
+На Mac с чипом Apple и macOS 14 или новее установите приложение через Homebrew.
 
 ```bash
 brew install --cask forichok/tap/agent-notch
 ```
 
-Или скачайте DMG из [Releases](https://github.com/Forichok/Agent-Notch/releases/latest) и перетащите Agent Notch в «Программы». Приложение не нотаризовано, поэтому macOS не даст открыть скачанную копию с первого раза: выполните `xattr -dr com.apple.quarantine "/Applications/Agent Notch.app"` или откройте его один раз и нажмите «Всё равно открыть» в «Системных настройках» → «Конфиденциальность и безопасность». Homebrew делает это сам. Нужна macOS 14 и Apple Silicon.
+Или [скачайте DMG версии 0.8.0](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) и перетащите Agent Notch в «Программы». Сборка пока не прошла нотаризацию Apple. Если macOS блокирует первый запуск, сверьте [контрольную сумму](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/SHA256SUMS.txt). Затем откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть».
+
+1. Откройте Agent Notch и дайте агенту задачу. Нажмите на чёлку или значок в строке меню, чтобы увидеть его в списке.
+2. Для ответов из чёлки откройте «Настройки» → «Подключение» и нажмите «Подключить» рядом с агентом. Следить за его работой можно сразу, без хуков.
+3. В Codex один раз наберите `/hooks` и отметьте `notch-hook` как доверенный. В ZCode начните новую сессию. Проверьте связь кнопкой «Тестовый запрос».
+
+[Посмотреть ролик за 72 секунды](https://github.com/user-attachments/assets/e0233797-1f4f-46ff-a82c-b08d428b05c9) · [Примерить 23 темы](https://forichok.github.io/Agent-Notch/ru/#themes)
+
+Если Agent Notch экономит вам время, поставьте звезду на GitHub. Так другие разработчики быстрее его найдут.
 
 ## Что на экране
 
-В крыле одна метка на агента:
+Значки слева от чёлки образуют крыло. На каждого агента приходится одна метка.
 
 - логотип — вендор: Claude, Codex или GLM (буква Z из иконки ZCode), берётся из приложения, установленного на Mac;
 - яркость — вес модели: полная у opus, sonnet, sol и astra, приглушённая у haiku, luna и flash- и air-моделей GLM;
@@ -56,7 +63,9 @@ brew install --cask forichok/tap/agent-notch
 
 История дня хранится в памяти с момента запуска до полуночи или выхода из приложения. В счётчик завершений попадают переходы основных сессий из работы в «Готово». Прерывания не учитываются.
 
-Наведите указатель на дом, чтобы заглянуть внутрь. Нажмите на него, чтобы оставить в списке один проект. Карточка сессии открывается на «Обзоре». Там видны задача, этап плана, помощники и результаты, если агент их сообщил.
+[<img src="site/media/day.gif" width="648" alt="День работы в пиксельном городе от утра до вечера">](https://forichok.github.io/Agent-Notch/ru/#replay)
+
+[Прокрутите день в браузере](https://forichok.github.io/Agent-Notch/ru/#replay). В приложении наведите указатель на дом, чтобы заглянуть внутрь. Нажмите на него, чтобы оставить в списке один проект. Карточка сессии открывается на «Обзоре». Там видны задача, этап плана, помощники и результаты, если агент их сообщил.
 
 ## Работа с закрытой крышкой
 
@@ -150,6 +159,8 @@ SwiftPM (`Package.swift`) тоже описан, но скрипты собир�
 | `--install-hooks`, `--uninstall-hooks` | ставит или снимает хуки Claude Code, Codex и ZCode и выходит |
 
 ## Как определяется состояние
+
+Приложение читает локальные журналы `~/.claude/projects/**` и `~/.codex/sessions/**`, файлы статуса Claude Code, данные о процессах Codex exec и базу сессий ZCode `~/.zcode/cli/db/db.sqlite` в режиме только для чтения. Код и переписка остаются на Mac. При проверке обновлений Agent Notch обращается к GitHub.
 
 - Для Claude Code главный источник — его собственный файл статуса в `~/.claude/sessions`: `busy`, `idle` или `waiting`. Если процесс закрыт, сессия и её субагенты сразу становятся серыми. Журналы нужны для остального и для Codex.
 - **Работает:** ход не закончен и в журнале была запись за последние 5 минут, либо идёт долгий инструмент (до 30 минут).

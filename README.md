@@ -1,35 +1,35 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" width="820" alt="Agent Notch. Agent marks sit beside the notch; one turns yellow, a permission card drops down and a click on Allow sends it back to work">
-</picture>
+<a href="https://forichok.github.io/Agent-Notch/#demo"><img src="site/media/preview.png" width="900" alt="Try Agent Notch. Claude Code, Codex and GLM in ZCode share the MacBook notch above a pixel harbor."></a>
 
-**Your Claude Code, Codex and GLM agents, live in the MacBook notch.**<br>
-See who's working and who's waiting for you. Approve commands without switching windows.
+**[Try the demo](https://forichok.github.io/Agent-Notch/#demo) · [Download for Mac](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) · [Explore 23 themes](https://forichok.github.io/Agent-Notch/#themes) · [Русский](README.ru.md)**
 
 [![Release](https://img.shields.io/github/v/release/Forichok/Agent-Notch?style=flat-square&color=orange)](https://github.com/Forichok/Agent-Notch/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Forichok/Agent-Notch/total?style=flat-square&color=blue)](https://github.com/Forichok/Agent-Notch/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
+</div>
+
+# Agent Notch
+
+Monitor **Claude Code, Codex and GLM in ZCode** from your MacBook notch or the macOS menu bar. See which session needs you, read the command and approve it without switching windows.
+
 ```bash
 brew install --cask forichok/tap/agent-notch
 ```
 
-[Download DMG](https://github.com/Forichok/Agent-Notch/releases/latest) · [Watch the film (72 s)](https://github.com/user-attachments/assets/e0233797-1f4f-46ff-a82c-b08d428b05c9) · [Русский](README.ru.md)
+Requires macOS 14 or later on Apple silicon. [First launch and permissions](#install) · [Watch the 72-second film](https://github.com/user-attachments/assets/e0233797-1f4f-46ff-a82c-b08d428b05c9)
 
-<img src="assets/promo.webp" width="820" alt="From the launch film: a laptop on a desk with the agent list in the notch, the lid opening at dawn, the theme recolouring the room">
+## How it works
 
-</div>
+Give an agent a task. A mark appears beside the notch. Hover to see the latest activity or click to open the list. A yellow dot means the agent is waiting. Press <kbd>⌃⌥K</kbd> and search for `waiting for me` to jump straight to those sessions.
 
-## Why
+Agent Notch reads local session logs and the ZCode session database. Your prompts and code stay on your Mac. The app contacts GitHub when you check for updates.
 
-You run three Claude Code sessions and a couple of Codex workers. One of them has been sitting on `rm -rf dist?` for twenty minutes, and you find out only when you switch windows.
+If Agent Notch saves you a trip back to the terminal, a star on GitHub helps other developers find it.
 
-Agent Notch puts one mark per agent beside the notch. A glance shows who is busy, and a click answers whoever is waiting. It reads the logs Claude Code and Codex already keep on your Mac, and ZCode's session store for GLM, and makes no network requests except when you press Check for Updates.
-
-## How to read the wing
+### Reading the marks
 
 | Logo | Brightness | Dot |
 |---|---|---|
@@ -69,7 +69,9 @@ Press **⌃⌥K** or click Agent Notch in the list. Switch tabs with ⌘1 throug
 
 Daily history stays in memory from launch until midnight or quit. The completion count covers top-level sessions observed going from working to done. Interrupted runs don't count.
 
-Hover over a house to see inside. Click it to focus the list on that project. Open a session for an overview of the task, plan, helpers and results as they become available.
+[<img src="site/media/day.gif" width="648" alt="A sample day in the harbor, from the first morning task to the last evening lights">](https://forichok.github.io/Agent-Notch/#replay)
+
+[Scrub through the day in your browser](https://forichok.github.io/Agent-Notch/#replay). Hover over a house in the app to see inside. Click it to focus the list on that project. Open a session for an overview of the task, plan, helpers and results as they become available.
 
 ## Prompts and skills on a hotkey
 
@@ -108,7 +110,7 @@ The same house also comes as a screen saver, **Agent Notch House**. macOS lets n
 
 Rest the pointer on the notch or the agent icons to see who needs you. Move between them and the preview stays open. Click either to open or close the list, even with hover previews turned off.
 
-In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
+[Preview the 23 themes](https://forichok.github.io/Agent-Notch/#themes) and save a postcard of your favorite. In **Settings → Appearance**, pick **App**, **Notch** or **Widget** to try any of the 23 themes. The notch and widget follow the app until you choose a separate theme. The notch style applies to both the hover preview and completion notices. Pick **Classic black** for the original look or **Match the app** to link the themes again.
 
 <img src="assets/screens/themes.png" width="720" alt="The app uses Pixel, the notch uses Observatory, and the widget follows the app.">
 
@@ -140,29 +142,24 @@ Without this permission, the panel switch still works through the usual macOS ad
 
 ## Install
 
+Use Homebrew on an Apple silicon Mac running macOS 14 or later.
+
 ```bash
 brew install --cask forichok/tap/agent-notch
 ```
 
-To answer from the notch, right-click the wing and choose **Install Claude Code hooks** and **Install Codex hooks**. Codex also wants you to trust `notch-hook` once: type `/hooks` in Codex. On a Mac with ZCode the same menu has **Install ZCode hooks**.
+Or [download the DMG for v0.8.0](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) and drag Agent Notch to Applications. This build isn’t notarized by Apple. If macOS blocks the first launch, verify the [release checksum](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/SHA256SUMS.txt) and open **System Settings → Privacy & Security → Open Anyway**.
 
-<details>
-<summary>DMG instead of Homebrew</summary>
-
-Download the DMG from [Releases](https://github.com/Forichok/Agent-Notch/releases/latest) and drag the app to Applications. It isn't notarized yet, so clear the download quarantine once:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Agent Notch.app"
-```
-</details>
-
-Requires macOS 14+ on Apple Silicon.
+1. Launch Agent Notch and open a session in Claude Code, Codex or ZCode. Click the notch or menu bar icon to see its status.
+2. To answer requests from the notch, open **Settings → Connection** and click **Connect** for each client you use. Monitoring alone needs no hooks.
+3. In Codex, run `/hooks` and trust `notch-hook` once. In ZCode, start a new session. Click **Test request** in Agent Notch to check the connection.
 
 ## Shortcuts
 
 | | |
 |---|---|
 | <kbd>⌃⌥A</kbd> | Open or close the list |
+| <kbd>⌃⌥K</kbd> | Search, catch up, check alerts or replay your day |
 | <kbd>⌃⌥Y</kbd> / <kbd>⌃⌥N</kbd> | Allow / deny the oldest request |
 | <kbd>⌃⌥P</kbd> | Paste a saved prompt or a skill call; <kbd>⇥</kbd> switches between them |
 | <kbd>⌘P</kbd> in the picker | Expand or collapse the preview |

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Notch — Claude Code, Codex и ZCode в чёлке MacBook</title>
+  <meta name="description" content="Следите за работой агентов и разрешайте команды прямо из чёлки или строки меню Mac. Попробуйте демо и выберите одну из 23 тем. Бесплатно, с открытым кодом.">
+  <meta name="theme-color" content="#101017">
+  <link rel="canonical" href="https://forichok.github.io/Agent-Notch/ru/">
+  <link rel="alternate" hreflang="en" href="https://forichok.github.io/Agent-Notch/">
+  <link rel="alternate" hreflang="ru" href="https://forichok.github.io/Agent-Notch/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://forichok.github.io/Agent-Notch/">
+  <link rel="icon" href="../media/icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="../media/type/manrope-latin-wght-normal.woff2">
+  <link rel="stylesheet" href="../site.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Agent Notch">
+  <meta property="og:title" content="Agent Notch — Claude Code, Codex и ZCode в чёлке MacBook">
+  <meta property="og:description" content="Следите за работой агентов и разрешайте команды прямо из чёлки или строки меню Mac. Попробуйте демо и выберите одну из 23 тем. Бесплатно, с открытым кодом.">
+  <meta property="og:url" content="https://forichok.github.io/Agent-Notch/ru/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://forichok.github.io/Agent-Notch/media/preview-ru.png">
+  <meta property="og:image:alt" content="Два проекта в Agent Notch с темой «Пиксель»">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Agent Notch", "url": "https://forichok.github.io/Agent-Notch/ru/", "description": "Следите за работой агентов и разрешайте команды прямо из чёлки или строки меню Mac. Попробуйте демо и выберите одну из 23 тем. Бесплатно, с открытым кодом.", "inLanguage": "ru", "operatingSystem": "macOS 14 or later", "processorRequirements": "Apple silicon", "applicationCategory": "DeveloperApplication", "softwareVersion": "0.8.0", "downloadUrl": "https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg", "image": "https://forichok.github.io/Agent-Notch/media/preview-ru.png", "license": "https://github.com/Forichok/Agent-Notch/blob/master/LICENSE", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+  <script defer src="../postcard.js"></script>
+  <script defer src="../site.js"></script>
+</head>
+<body data-base="../">
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 2.8 2.9 6.1 6.8.9-5 4.7 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.7 6.8-.9Z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h8a2 2 0 0 1 2 2"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="apple" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M16.5.8c.3 1.4-.5 3.1-1.3 4a4.6 4.6 0 0 1-3.5 1.6c-.2-1.3.5-2.9 1.4-3.8A5.2 5.2 0 0 1 16.5.8ZM20.9 8.6a5.5 5.5 0 0 0-4.5-2.4c-1.8-.1-3.4 1.1-4.3 1.1-1 0-2.4-1.1-3.9-1a5.8 5.8 0 0 0-5 3c-2.1 3.7-.5 9.1 1.5 12 1 1.3 1.9 2.1 3.2 2 1.4 0 2-1 4.1-1 1.8 0 2.4 1 4 1 1.5 0 2.4-1.1 3.3-2.4a13 13 0 0 0 2.1-4.1c-4.3-1.9-4.6-6.2-.5-8.2Z"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="m10 13.9 4-4M7.4 10l-2.6 2.6a4.7 4.7 0 1 0 6.6 6.6l2.6-2.6M10 7.4l2.6-2.6a4.7 4.7 0 1 1 6.6 6.6L16.6 14"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 12h12m-5-5 5 5-5 5"/></symbol>
+  <symbol id="rewind" viewBox="0 0 24 24"><path d="M4.6 9a8 8 0 1 1 .3 7M4 4v5.5h5.5"/></symbol>
+  <symbol id="spark" viewBox="0 0 13 13"><path fill="currentColor" stroke="none" d="M6 0h1v3h1v2h2v1h3v1h-3v1H8v2H7v3H6v-3H5V8H3V7H0V6h3V5h2V3h1Z"/></symbol>
+</svg>
+<header class="wrap">
+  <a class="brand" href="#top"><img width="46" height="46" src="../media/icon.png" alt="">Agent Notch</a>
+  <nav aria-label="Разделы">
+    <a href="#demo">Демо</a><a href="#themes">Темы</a><a href="#install">Установка</a><a href="#faq">Вопросы</a>
+  </nav>
+  <div class="top-actions">
+    <a id="language" lang="en" hreflang="en" href="../" aria-label="EN · English">EN</a>
+    <a class="btn small github" href="https://github.com/Forichok/Agent-Notch"><svg><use href="#star"/></svg>Звезда на GitHub</a>
+  </div>
+</header>
+<main id="top">
+  <section class="intro wrap" aria-labelledby="headline">
+    <div class="sky" aria-hidden="true"></div>
+    <h1 id="headline">Все агенты <span>в чёлке Mac.</span><svg aria-hidden="true"><use href="#spark"/></svg></h1>
+    <p class="lead">Следите за Claude Code, Codex и ZCode. <br>Разрешайте команды, не покидая редактор.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg"><svg><use href="#apple"/></svg>Скачать для Mac</a>
+      <button class="btn brew" aria-label="Скопировать команду Homebrew brew install --cask forichok/tap/agent-notch"><code>brew install --cask forichok/tap/agent-notch</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+    </div>
+    <p class="fine">Бесплатно, открытый код <b>·</b> macOS&nbsp;14+ <b>·</b> Apple silicon <b>·</b> <a href="https://github.com/Forichok/Agent-Notch/releases/tag/v0.8.0">v0.8.0 ↗</a></p>
+  </section>
+  <section id="demo" class="wrap" aria-label="Демо на вымышленных проектах">
+    <div class="screen" data-step="ask">
+      <img class="wall" src="../media/harbor.png" fetchpriority="high" width="640" height="250" alt="">
+      <div class="menu" aria-hidden="true">
+        <svg><use href="#apple"/></svg><strong>Finder</strong><span>Файл</span><span>Правка</span><span>Вид</span>
+        <i></i>
+        <svg viewBox="0 0 26 18"><rect x="1" y="4" width="21" height="11" rx="3"/><path d="M25 8v3"/><path fill="currentColor" d="M4 7h13v5H4z"/></svg>
+        <svg viewBox="0 0 20 18"><path d="M1 6q9-8 18 0M4 9q6-5 12 0M7 12q3-3 6 0M10 15h.1"/></svg>
+        <strong>9:41</strong>
+      </div>
+      <button id="notch" aria-controls="panel" aria-expanded="true" aria-label="Открыть или закрыть список агентов">
+        <span class="wing"><i class="pixel claude"></i><i class="pixel codex"></i><i class="pixel glm"></i></span>
+        <span class="lens"></span>
+      </button>
+      <div id="peek" hidden>Claude Code · Atlas <em>Ждёт вас</em></div>
+      <div id="panel">
+        <div class="panel-top"><strong>Agent Notch</strong><span>3 агента</span><button id="reset" title="Начать заново" aria-label="Начать заново"><svg><use href="#rewind"/></svg></button></div>
+        <div class="ticket">
+          <div class="agent"><i class="pixel claude"></i><strong>Claude Code</strong><span>Atlas</span><em aria-live="polite">Разрешение</em></div>
+          <code>npm test -- trails</code>
+          <div class="choices">
+            <button id="allow">Разрешить</button>
+            <button id="deny">Отклонить</button>
+          </div>
+          <div class="result" hidden><span role="status"></span><button id="again">Повторить</button></div>
+        </div>
+        <div class="worker"><i class="pixel codex"></i><div><strong>Codex</strong><span>Atlas</span><p>Добавляет офлайн-карты</p></div><em>Работает</em></div>
+        <div class="worker"><i class="pixel glm"></i><div><strong>GLM</strong><span>ZCode</span><p>Исправил подписи на графике</p></div><em>Готово</em></div>
+      </div>
+      <div class="try" aria-hidden="true"><svg><use href="#spark"/></svg><span>Попробуйте</span></div>
+    </div>
+    <p class="caption"><strong>Интерактивное демо</strong><span>Нажмите «Разрешить» или «Отклонить». Команда не запустится.</span></p>
+    <noscript>Включите JavaScript для демо и выбора тем.</noscript>
+  </section>
+  <section id="themes" class="wrap split">
+    <div class="chooser">
+      <p class="kicker">Галерея тем</p>
+      <h2>Одна чёлка. <span>23 темы.</span></h2>
+      <p>Здесь настоящие снимки приложения. В «Настройках» → «Внешний вид» можно выбрать разные темы для приложения, чёлки и виджета.</p>
+      <div id="themes-list" role="group" aria-label="Выбрать тему">
+          <button type="button" data-theme="pixel" aria-pressed="true" style="--a:#342e7c;--b:#79a1ff;--c:#ffd16b"><i aria-hidden="true"></i>Пиксель</button>
+          <button type="button" data-theme="sakura" aria-pressed="false" style="--a:#743e64;--b:#ff9cbe;--c:#ffe6cc"><i aria-hidden="true"></i>Сакура</button>
+          <button type="button" data-theme="glass" aria-pressed="false" style="--a:#436795;--b:#8ecbfc;--c:#e0f7ff"><i aria-hidden="true"></i>Жидкое стекло</button>
+          <button type="button" data-theme="ducks" aria-pressed="false" style="--a:#1574ab;--b:#44d8e6;--c:#ffd033"><i aria-hidden="true"></i>Уточки</button>
+          <button type="button" data-theme="kintsugi" aria-pressed="false" style="--a:#25283d;--b:#997040;--c:#f4d889"><i aria-hidden="true"></i>Кинцуги</button>
+          <button type="button" data-theme="aurora" aria-pressed="false" style="--a:#1e2960;--b:#776bdb;--c:#57fabe"><i aria-hidden="true"></i>Северное сияние</button>
+          <button type="button" data-theme="paper" aria-pressed="false" style="--a:#ae6839;--b:#e7c49c;--c:#fff3d8"><i aria-hidden="true"></i>Бумага</button>
+          <button type="button" data-theme="synthwave" aria-pressed="false" style="--a:#6312be;--b:#f647c1;--c:#56e7fb"><i aria-hidden="true"></i>Синтвейв</button>
+          <button type="button" data-theme="blueprint" aria-pressed="false" style="--a:#143b9b;--b:#4a9cfb;--c:#bce2ff"><i aria-hidden="true"></i>Чертёж</button>
+          <button type="button" data-theme="matcha" aria-pressed="false" style="--a:#2a5b44;--b:#9cca82;--c:#f7efd5"><i aria-hidden="true"></i>Матча</button>
+          <button type="button" data-theme="observatory" aria-pressed="false" style="--a:#1c2358;--b:#7479e6;--c:#dbbc72"><i aria-hidden="true"></i>Обсерватория</button>
+          <button type="button" data-theme="terminal" aria-pressed="false" style="--a:#1f1f23;--b:#6d6d73;--c:#f5ad50"><i aria-hidden="true"></i>Терминал</button>
+          <button type="button" data-theme="cassette" aria-pressed="false" style="--a:#503774;--b:#ec596e;--c:#feb861"><i aria-hidden="true"></i>Кассета</button>
+          <button type="button" data-theme="reef" aria-pressed="false" style="--a:#094565;--b:#13ccbf;--c:#ff8c77"><i aria-hidden="true"></i>Коралловый риф</button>
+          <button type="button" data-theme="midnight" aria-pressed="false" style="--a:#25244b;--b:#6853bf;--c:#bfa6ff"><i aria-hidden="true"></i>Полночь</button>
+          <button type="button" data-theme="brutal" aria-pressed="false" style="--a:#33333b;--b:#e5e2dc;--c:#f6ed33"><i aria-hidden="true"></i>Брутализм</button>
+          <button type="button" data-theme="risograph" aria-pressed="false" style="--a:#2b58a3;--b:#ff603e;--c:#fce4c3"><i aria-hidden="true"></i>Ризограф</button>
+          <button type="button" data-theme="console" aria-pressed="false" style="--a:#324340;--b:#85ada6;--c:#f8ab6a"><i aria-hidden="true"></i>Пульт</button>
+          <button type="button" data-theme="metro" aria-pressed="false" style="--a:#df4251;--b:#58ae91;--c:#f0cb57"><i aria-hidden="true"></i>Метро</button>
+          <button type="button" data-theme="wasteland" aria-pressed="false" style="--a:#403b28;--b:#ac8843;--c:#d1f083"><i aria-hidden="true"></i>Пустошь</button>
+          <button type="button" data-theme="phosphor" aria-pressed="false" style="--a:#173721;--b:#4aa857;--c:#9bff83"><i aria-hidden="true"></i>Фосфор</button>
+          <button type="button" data-theme="cathedral" aria-pressed="false" style="--a:#4347b6;--b:#c23d6f;--c:#f5c267"><i aria-hidden="true"></i>Витраж</button>
+          <button type="button" data-theme="hologram" aria-pressed="false" style="--a:#454387;--b:#55e2ec;--c:#d29bfe"><i aria-hidden="true"></i>Голограмма</button>
+      </div>
+    </div>
+    <div class="preview">
+      <div class="frame"><img loading="lazy" decoding="async" id="sample" width="824" height="980" alt="Agent Notch, Пиксель" src="../media/themes/pixel.webp"></div>
+      <div class="pager">
+        <button id="prev" aria-label="Предыдущая тема"><svg><use href="#arrow"/></svg></button>
+        <strong aria-live="polite" id="current">Пиксель</strong>
+        <button id="next" aria-label="Следующая тема"><svg><use href="#arrow"/></svg></button>
+      </div>
+      <div class="save">
+        <button class="btn small" id="share"><svg><use href="#link"/></svg>Ссылка на тему</button>
+        <button class="btn small" id="save"><svg><use href="#download"/></svg>Скачать открытку</button>
+      </div>
+    </div>
+  </section>
+  <section id="replay" class="wrap">
+    <div class="story">
+      <div>
+        <p class="kicker">Мой день</p>
+        <h2>Ваш день в пикселях</h2>
+      </div>
+      <p>Каждый дом — это проект. Потяните ползунок и посмотрите, как меняется город. Чтобы сохранить свой день в GIF, нажмите <kbd>⌃⌥K</kbd> и откройте «Мой день». В анимации нет названий проектов, команд и переписки.</p>
+    </div>
+    <div class="strip" role="img" aria-label="Пиксельный город с утра до ночи, пока работают агенты"></div>
+    <div class="controls">
+      <button id="play" class="btn small" aria-pressed="false">Смотреть</button>
+      <input id="time" type="range" min="0" max="96" step="1" value="0" aria-label="Время суток">
+      <a class="btn small" href="../media/day.gif" download="Agent-Notch-Day.gif"><svg><use href="#download"/></svg>Пример GIF</a>
+    </div>
+  </section>
+  <section id="install" class="wrap split">
+    <div>
+      <p class="kicker">Установка</p>
+      <h2>На вашем Mac</h2>
+      <p>Нужна macOS 14 или новее и чип Apple. Если чёлки нет, ищите значок в строке меню.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg"><svg><use href="#download"/></svg>Скачать DMG</a>
+        <a class="text-link" href="https://github.com/Forichok/Agent-Notch/releases/latest">Что нового ↗</a>
+        <button class="btn brew" aria-label="Скопировать команду Homebrew brew install --cask forichok/tap/agent-notch"><code>brew install --cask forichok/tap/agent-notch</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      </div>
+    </div>
+    <ol>
+      <li><h3>Откройте Agent Notch</h3>
+        <p>Установите через Homebrew или перетащите приложение из DMG в «Программы». Сборка пока не прошла нотаризацию Apple. Если macOS блокирует запуск, сверьте <a href="https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/SHA256SUMS.txt">контрольную сумму</a>. Затем откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть».</p>
+      </li>
+      <li><h3>Запустите агента</h3>
+        <p>Дайте задачу Claude Code, Codex или GLM в ZCode. Нажмите на чёлку или <kbd>⌃⌥A</kbd>, чтобы открыть список. Для поиска нажмите <kbd>⌃⌥K</kbd>.</p>
+      </li>
+      <li><h3>Хотите отвечать из чёлки?</h3>
+        <p>В «Настройках» → «Подключение» нажмите «Подключить» рядом с агентом. В Codex один раз разрешите <code>notch-hook</code> через <code>/hooks</code>. В ZCode начните новую сессию. Проверьте связь кнопкой «Тестовый запрос».</p>
+      </li>
+    </ol>
+  </section>
+  <section id="faq" class="wrap split">
+    <div><p class="kicker">Вопросы</p><h2>Полезно знать</h2>
+      <a class="text-link" href="https://github.com/Forichok/Agent-Notch/blob/master/README.ru.md">Открыть руководство ↗</a>
+    </div>
+    <div>
+      <details><summary>Какие данные уходят с Mac?</summary><p>Agent Notch читает локальные журналы сессий и базу ZCode. Код, промпты и история остаются на Mac. Приложение обращается к GitHub при проверке обновлений. У самих агентов свои настройки сети.</p></details>
+      <details><summary>Обязательно подключать хуки?</summary><p>Нет. Активность агентов видна сразу. Хуки нужны, чтобы разрешать команды из чёлки. Claude Code также позволяет отвечать на вопросы и принимать планы.</p></details>
+      <details><summary>Что будет, если я пропущу запрос?</summary><p>Через 100 секунд Agent Notch вернёт решение агенту. Молчание не даёт разрешения. ZCode сразу показывает и своё окно, засчитывается первый ответ.</p></details>
+      <details><summary>Можно поделиться пиксельным городом?</summary><p>Нажмите <kbd>⌃⌥K</kbd>, откройте «Мой день» и сохраните GIF. В нём видны город и часы. Названия проектов, команды и переписка в анимацию не попадут.</p></details>
+    </div>
+  </section>
+  <section class="ending wrap">
+    <svg aria-hidden="true"><use href="#spark"/></svg>
+    <h2>Стали реже искать нужное окно?</h2>
+    <p>Поставьте звезду на GitHub, чтобы другие разработчики нашли проект.</p>
+    <a class="btn github" href="https://github.com/Forichok/Agent-Notch"><svg><use href="#star"/></svg>Поставить звезду на GitHub</a>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><img width="38" height="38" src="../media/icon.png" alt="">Agent Notch</a>
+  <a href="https://github.com/Forichok/Agent-Notch/blob/master/LICENSE">Лицензия MIT</a><a href="https://github.com/Forichok/Agent-Notch/issues">Сообщить об ошибке</a><a href="https://github.com/Forichok/Agent-Notch">GitHub ↗</a>
+</footer>
+<div id="toast" role="status"></div>
+</body>
+</html>
