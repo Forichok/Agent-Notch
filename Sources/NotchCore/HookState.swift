@@ -77,19 +77,33 @@ public struct HookState: Sendable, Equatable {
         }
         shown[e.agentKey] = nil
         let ended = ["Stop", "UserPromptSubmit", "SessionEnd", "SubagentStop"].contains(e.name)
+        let finished = e.name == "PostToolUse" ? finishedTicket(for: e) : nil
         let stale = pending.filter { p in
+            guard p.event.vendor == e.vendor else { return false }
             if e.name == "SessionEnd", p.event.sessionId == e.sessionId { return true }
             guard p.event.agentKey == e.agentKey else { return false }
             let nextTool = p.delivery == .notDelivered && e.name == "PreToolUse"
                 && (e.toolUseID == nil || e.toolUseID != p.toolUseID)
-            let sameTool = p.toolUseID != nil || e.toolUseID != nil
-                ? p.toolUseID != nil && p.toolUseID == e.toolUseID
-                : p.event.tool == e.tool && p.event.detail == e.detail
-            return ended || nextTool || (e.name == "PostToolUse" && sameTool)
+            return ended || nextTool || p.ticket == finished
         }
         if e.name == "SessionEnd" { shown = shown.filter { !$0.key.hasPrefix(e.sessionId) } }
         pending.removeAll { p in stale.contains { $0.ticket == p.ticket } }
         return stale.map(\.ticket)
+    }
+
+    /// A file path never identifies an edit. A previous edit's PostToolUse can arrive after
+    /// its receipt, leaving an unrelated request as the only pending edit to that file.
+    /// For edits without IDs the helper connection closes its own ticket.
+    private func finishedTicket(for event: HookEvent) -> Int? {
+        let matches = pending.filter { ask in
+            guard ask.event.vendor == event.vendor, ask.event.agentKey == event.agentKey else { return false }
+            if let id = event.toolUseID { return ask.toolUseID == id }
+            guard ask.toolUseID == nil, ask.event.proposedChange == nil,
+                  let tool = event.tool, ask.event.tool == tool,
+                  let full = event.full, !full.isEmpty, full.count < 4000 else { return false }
+            return ask.event.full == full
+        }
+        return matches.count == 1 ? matches.first?.ticket : nil
     }
 
     /// Rejects a stale UI value or a duplicate click before it can reach the socket.
@@ -119,12 +133,13 @@ public struct HookState: Sendable, Equatable {
     }
 
     private func expired(_ ask: PendingAsk, agents: Set<String>, now: Double) -> Bool {
-        ask.delivery == .notDelivered && (!agents.contains(ask.event.agentKey) || now - ask.at >= 600)
+        ask.delivery == .notDelivered && (!agents.contains(ask.event.agentKey) || now >= ask.at + 600)
     }
 
     /// Called after a scan, including scans whose agent list has not changed.
     @discardableResult
     public mutating func expire(agents: [Agent], now: Double) -> [Int] {
+        guard pending.contains(where: { $0.delivery == .notDelivered }) else { return [] }
         let known = Set(agents.map(\.id))
         let stale = pending.filter { expired($0, agents: known, now: now) }.map(\.ticket)
         pending.removeAll { stale.contains($0.ticket) }
@@ -134,8 +149,20 @@ public struct HookState: Sendable, Equatable {
     /// The agents with hook knowledge laid over: open requests and shown prompts make them wait.
     /// A request from a session the logs do not show yet becomes its own row.
     public func apply(to agents: [Agent], now: Double, finishedRetention: Double = SessionLog.keepDone, project: (String?) -> String) -> [Agent] {
+        output(for: agents, now: now, finishedRetention: finishedRetention, project: project).agents
+    }
+
+    /// Resolve deadlines alongside their visible rows. Replaying all rows at each possible
+    /// timestamp costs a full tree traversal per session and misses inherited retention.
+    public func output(for agents: [Agent], now: Double, finishedRetention: Double, project: (String?) -> String)
+        -> (agents: [Agent], nextExpiry: Double?) {
+        var nextExpiry: Double?
+        func due(_ date: Double) {
+            if date > now && date < (nextExpiry ?? .infinity) { nextExpiry = date }
+        }
         let ids = Set(agents.map(\.id))
         let live = pending.filter { !expired($0, agents: ids, now: now) }
+        let byAgent = Dictionary(live.map { ($0.event.agentKey, $0) }, uniquingKeysWith: { first, _ in first })
         var out = agents.map { a -> Agent in
             var a = a
             if let turn = turns[a.id], isCurrent(turn, for: a) {
@@ -144,22 +171,28 @@ public struct HookState: Sendable, Equatable {
                 a.turnEnded = turn.ended && !a.interrupted
                 if turn.ended { a.retentionAt = max(a.retentionAt, turn.at) }
                 a.state = turn.ended ? .done : .working
+                a.inferredFromSilence = !turn.ended && now - turn.at >= SessionLog.longTool && a.inferredFromSilence
+                a.requestedAt = nil
                 a.ask = nil
                 a.hasPendingAsk = false
                 a.activity = a.interrupted ? SessionText.interrupted : nil
             }
-            if let p = live.first(where: { $0.event.agentKey == a.id }) {
+            if let p = byAgent[a.id] {
+                if p.delivery == .notDelivered { due(p.at + 600) }
                 a.state = p.delivery == .notDelivered ? .error : .waiting
+                a.requestedAt = p.at
                 a.ask = p.event.askLine
                 a.hasPendingAsk = true
-            } else if let s = shown[a.id], now - s.at < 3600 {
+            } else if let s = shown[a.id], now < s.at + 3600 {
+                due(s.at + 3600)
                 a.state = .waiting
+                a.requestedAt = s.at
                 a.ask = s.text
                 a.hasPendingAsk = true
             }
             return a
         }
-        var known = Set(agents.map(\.id))
+        var known = ids
         for p in live where !known.contains(p.event.agentKey) {
             let e = p.event
             known.insert(e.agentKey)
@@ -168,10 +201,13 @@ public struct HookState: Sendable, Equatable {
                              project: project(e.cwd), parentId: e.agentId == nil ? nil : e.sessionId,
                              ask: e.askLine, startedAt: p.at, cwd: e.cwd, chatId: e.sessionId))
         }
-        return Tree.withHelpers(out).filter { a in
+        let rows = Tree.withHelpers(out).filter { a in
             guard a.state == .done, let turn = turns[a.id], turn.ended, isCurrent(turn, for: a) else { return true }
-            return now - max(turn.at, a.retainedAt) < finishedRetention
+            let expiry = max(turn.at, a.retainedAt) + finishedRetention
+            due(expiry)
+            return now < expiry
         }
+        return (rows, nextExpiry)
     }
 
     private func isCurrent(_ turn: Turn, for agent: Agent) -> Bool {

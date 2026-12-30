@@ -1,5 +1,14 @@
 import Foundation
 
+struct LogBoundary: Equatable, Sendable {
+    let device: dev_t
+    let inode: ino_t
+    let end: UInt64
+    let isExec: Bool
+    let execFingerprint: Int?
+    let codexTurnId: String?
+}
+
 /// Finds recently written Claude Code and Codex session logs under a home folder and tails them, and reads ZCode's
 /// GLM session store beside them. Read-only. Overlapping polls share one pending scan; only its owner returns a snapshot.
 public final class LogScanner: @unchecked Sendable {
@@ -10,6 +19,7 @@ public final class LogScanner: @unchecked Sendable {
         var isSubagent: Bool
         /// A `codex exec --json` event stream rather than a session file.
         var isExec = false
+        var execTurn = ExecTurn()
         var device: dev_t?
         var inode: ino_t?
         var modified: Double = 0
@@ -27,6 +37,7 @@ public final class LogScanner: @unchecked Sendable {
 
     // Observers report actual I/O without replacing filesystem operations.
     var didRead: ((Int) -> Void)?
+    var didOpenTail: ((String) -> Void)?
     var didStat: ((String) -> Void)?
     var didList: ((String) -> Void)?
 
@@ -37,6 +48,7 @@ public final class LogScanner: @unchecked Sendable {
     private let names = ProjectNames()
     private let fm = FileManager.default
     private var files: [String: Tracked] = [:]
+    private var activeIDs: Set<Agent.ID> = []
     private let scanLock = NSLock()
     private var scanning = false
     private var pending: (Date, Double, FileChanges?)?
@@ -85,11 +97,15 @@ public final class LogScanner: @unchecked Sendable {
         [config.root(.claude).path, config.root(.codex).path] + (glm.installed ? [glm.root.path] : [])
     }
 
+    public var watchDatabasePath: String { config.glmDatabase().path }
+
     public var watchPaths: [String] {
-        // Keep logical config entries as well as independently symlinked log/status directories.
-        ([config.root(.claude).path, config.root(.codex).path,
-          claudeRoot.path, claudeSessions.path, codexRoot.path] + (glm.exists ? [glmDirectory] : []) +
-            Set(runs.map(\.log)).sorted()).sorted()
+        // Keep both names so a link to a sibling cannot look like an ordinary direct child.
+        let roots = [config.root(.claude).path, config.root(.codex).path,
+                     config.logs(.claude).path, config.logs(.codex).path,
+                     config.root(.claude).appendingPathComponent("sessions").path,
+                     claudeRoot.path, claudeSessions.path, codexRoot.path]
+        return Set(roots + (glm.exists ? [glmDirectory] : []) + runs.map(\.log)).sorted()
     }
 
     public func poll(now: Date = Date(), finishedRetention: Double = SessionLog.keepDone,
@@ -176,9 +192,11 @@ public final class LogScanner: @unchecked Sendable {
         }
         let live = Dictionary(liveFiles.values.map { ($0.0, $0.1) }, uniquingKeysWith: { a, b in a.alive ? a : b })
         execAlive = Set(runs.filter { ClaudeLive.isRunning($0.pid) }.map(\.log))
+        let checkActiveEOF = changes?.refreshActiveLogs == true && changed?.isEmpty == true
         for path in Array(files.keys) {
-            if changed == nil || changed!.contains(where: { contains($0, path) || contains($0, files[path]?.physicalPath ?? path) }) || files[path]?.inode == nil {
-                read(path, now: t)
+            let follow = changes?.refreshActiveLogs == true && files[path].map { activeIDs.contains($0.log.id) } == true
+            if follow || changed == nil || changed!.contains(where: { contains($0, path) || contains($0, files[path]?.physicalPath ?? path) }) || files[path]?.inode == nil {
+                read(path, now: t, checkEOF: checkActiveEOF)
             }
             if let f = files[path], f.log.vendor == .codex, !f.isExec {
                 files[path]?.log.parentCandidates = threadParents[f.log.id] ?? []
@@ -245,6 +263,13 @@ public final class LogScanner: @unchecked Sendable {
         let picked = Lineage.resolve(candidates, known: Set(agents.map(\.id)))
         for i in agents.indices where agents[i].parentId == nil { agents[i].parentId = picked[agents[i].id] }
         agents = Tree.withHelpers(agents).filter { $0.state.isLive || t - $0.retainedAt < finishedRetention }
+        for i in agents.indices where agents[i].state == .done {
+            guard let path = agents[i].logPath, let source = files[path],
+                  let device = source.device, let inode = source.inode else { continue }
+            agents[i].logBoundary = LogBoundary(device: device, inode: inode, end: source.offset,
+                isExec: source.isExec, execFingerprint: source.execTurn.fingerprint, codexTurnId: source.log.codexTurnId)
+        }
+        activeIDs = Set(agents.lazy.filter { $0.state.isLive }.map(\.id))
         nextRetentionExpiry = agents.filter { !$0.state.isLive }
             .map { Date(timeIntervalSince1970: $0.retainedAt + finishedRetention) }.min()
         let retained = Set(agents.map(\.id))
@@ -352,12 +377,16 @@ public final class LogScanner: @unchecked Sendable {
 
     /// An event for a directory visits only that subtree; a file event never lists its siblings.
     private func discoverChanged(_ paths: Set<String>, now: Double, window: Double) {
+        let claudePath = claudeRoot.path
+        let codexPath = codexRoot.path
+        var listedDirectories: Set<String> = []
         func visit(_ url: URL) {
             let path = url.path
-            guard contains(claudeRoot.path, path) || contains(codexRoot.path, path) else { return }
+            let isCodex = contains(codexPath, path)
+            guard isCodex || contains(claudePath, path) else { return }
             if url.pathExtension == "jsonl" {
                 guard files[path] == nil, mtime(path) > now - window else { return }
-                if contains(codexRoot.path, path) { track(codex: url) }
+                if isCodex { track(codex: url) }
                 else {
                     let parts = Array(url.pathComponents.dropFirst(claudeRoot.pathComponents.count))
                     if parts.count == 2 { track(claude: url, parent: nil) }
@@ -367,15 +396,17 @@ public final class LogScanner: @unchecked Sendable {
                 }
             } else {
                 var directory: ObjCBool = false
-                if fm.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
+                if !listedDirectories.contains(path), fm.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
+                    listedDirectories.insert(path)
                     for child in children(url) { visit(child) }
                 }
             }
         }
         for path in paths {
-            if contains(path, claudeRoot.path) { visit(claudeRoot) }
-            else if contains(path, codexRoot.path) { visit(codexRoot) }
-            else { visit(URL(fileURLWithPath: path)) }
+            if contains(path, claudePath) { visit(claudeRoot) }
+            if contains(path, codexPath) { visit(codexRoot) }
+            if path != claudePath, path != codexPath,
+               contains(claudePath, path) || contains(codexPath, path) { visit(URL(fileURLWithPath: path)) }
         }
     }
 
@@ -455,6 +486,7 @@ public final class LogScanner: @unchecked Sendable {
             log.id = id
         }
         files[run.log] = Tracked(log: log, offset: startOffset(run.log), isSubagent: false, isExec: true)
+        files[run.log]?.execTurn.thread = log.id
     }
 
     private func parents(of pid: Int32) -> [String] {
@@ -463,23 +495,39 @@ public final class LogScanner: @unchecked Sendable {
 
     // MARK: reading
 
-    private func read(_ path: String, now: Double) {
-        guard var f = files[path], let h = FileHandle(forReadingAtPath: path) else { return }
-        defer { try? h.close() }
+    private func read(_ path: String, now: Double, checkEOF: Bool = false) {
+        guard var f = files[path] else { return }
         var info = stat()
+        if checkEOF, let inode = f.inode {
+            // Active-log ticks still check the path, including writes through a descriptor held open.
+            didStat?(path)
+            if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+               info.st_ino == inode, info.st_dev == f.device, UInt64(exactly: info.st_size) == f.offset,
+               modifiedTime(info) == f.modified { return }
+        }
+        guard let h = FileHandle(forReadingAtPath: path) else { return }
+        defer { try? h.close() }
+        didOpenTail?(path)
         didStat?(path)
         guard fstat(h.fileDescriptor, &info) == 0 else { return }
         let size = UInt64(max(0, info.st_size))
-        if size < f.offset || (f.inode != nil && (f.inode != info.st_ino || f.device != info.st_dev)) {
+        let reset = size < f.offset || (f.inode != nil && (f.inode != info.st_ino || f.device != info.st_dev))
+        if reset {
             f.log = f.initial
+            f.execTurn = ExecTurn()
             if f.log.vendor == .codex, let first = firstLine(h, chunkBytes: 1),
                let r = try? JSONSerialization.jsonObject(with: first) as? Rec {
-                if f.isExec { ExecLine.apply(r, to: &f.log, at: now) }
-                else { CodexLine.apply(r, to: &f.log) }
+                if f.isExec {
+                    ExecLine.apply(r, to: &f.log, at: now)
+                    f.execTurn.thread = f.log.id
+                } else { CodexLine.apply(r, to: &f.log) }
             }
             f.offset = size > Self.tailBytes ? size - Self.tailBytes : 0
         }
-        f.modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
+        if (f.inode == nil || reset), f.offset > 0, f.log.needsDesktopTitle {
+            f.log.desktopPrompt = desktopPrompt(in: h)
+        }
+        f.modified = modifiedTime(info)
         f.inode = info.st_ino
         f.device = info.st_dev
         files[path] = f
@@ -493,19 +541,32 @@ public final class LogScanner: @unchecked Sendable {
                 let end = base.distance(to: UnsafeRawPointer(newline))
                 let line = data[(data.startIndex + consumed)..<(data.startIndex + end)]
                 if let r = try? JSONSerialization.jsonObject(with: line) as? Rec {
-                switch f.log.vendor {
-                case .claude: ClaudeLine.apply(r, to: &f.log, isSubagent: f.isSubagent)
-                case .codex where f.isExec: ExecLine.apply(r, to: &f.log, at: now)
-                case .codex: CodexLine.apply(r, to: &f.log)
-                // No file is tailed for GLM; its sessions come from the database whole.
-                case .glm: break
-                }
+                    switch f.log.vendor {
+                    case .claude: ClaudeLine.apply(r, to: &f.log, isSubagent: f.isSubagent)
+                    case .codex where f.isExec:
+                        f.execTurn.observe(r, line: line)
+                        ExecLine.apply(r, to: &f.log, at: now)
+                    case .codex: CodexLine.apply(r, to: &f.log)
+                    // No file is tailed for GLM; its sessions come from the database whole.
+                    case .glm: break
+                    }
                 }
                 consumed = end + 1
             }
         }
         f.offset += UInt64(consumed)
         files[path] = f
+    }
+
+    /// Recover the title without replaying the old turn state from the head of the log.
+    private func desktopPrompt(in h: FileHandle) -> String? {
+        guard (try? h.seek(toOffset: 0)) != nil, let data = try? h.read(upToCount: 256 << 10) else { return nil }
+        didRead?(data.count)
+        for line in data.split(separator: 10, omittingEmptySubsequences: false).dropLast() {
+            if let r = try? JSONSerialization.jsonObject(with: line) as? Rec,
+               let prompt = CodexLine.desktopPrompt(r) { return prompt }
+        }
+        return nil
     }
 
     private func startOffset(_ path: String) -> UInt64 {
@@ -540,7 +601,11 @@ public final class LogScanner: @unchecked Sendable {
         didStat?(path)
         var info = stat()
         guard stat(path, &info) == 0 else { return 0 }
-        return Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
+        return modifiedTime(info)
+    }
+
+    private func modifiedTime(_ info: stat) -> Double {
+        Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
     }
 
     private func mtime(_ url: URL) -> Double {

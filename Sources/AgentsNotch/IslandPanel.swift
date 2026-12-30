@@ -34,7 +34,8 @@ final class IslandPanel {
     private var expiry: Task<Void, Never>?
     private var anchor: IslandAnchor?
     private var summary: IslandSummary?
-    private var finishes = 0
+    private(set) var isFinishing = false
+    private(set) var reminder: AttentionReminder?
 
     private let reduceMotion: () -> Bool
 
@@ -43,7 +44,7 @@ final class IslandPanel {
     }
 
     var isPreviewing: Bool { summary != nil }
-    var isReporting: Bool { finishes > 0 }
+    var isReporting: Bool { isFinishing || reminder != nil }
 
     func hover(_ inside: Bool, onDwell: @escaping () -> Void) {
         dwell?.cancel()
@@ -60,21 +61,59 @@ final class IslandPanel {
     }
 
     func preview(_ value: IslandSummary, at anchor: IslandAnchor, settings: AppSettings) {
-        guard !isReporting, summary != value || anchor != self.anchor else { return }
+        guard !settings.presentationMode, !isReporting, summary != value || anchor != self.anchor else { return }
         summary = value
         present(IslandPreview(summary: value).environmentObject(settings), at: anchor)
     }
 
     func report(_ notice: FinishNotice, at anchor: IslandAnchor, settings: AppSettings, onOpen: @escaping () -> Void) {
-        guard settings.finishToast else { return }
+        guard !settings.presentationMode, settings.finishToast, reminder == nil else { return }
         dwell?.cancel()
         summary = nil
-        finishes += 1
-        let toast = ToastView(notice: notice, count: finishes) { [weak self] in
+        isFinishing = true
+        let toast = ToastView(notice: notice) { [weak self] in
             self?.dismiss()
+            guard !settings.presentationMode else { return }
             onOpen()
         }
         present(toast.environmentObject(settings), at: anchor)
+        autoDismiss()
+    }
+
+    func remind(_ id: AttentionReminder, agent: Agent, at anchor: IslandAnchor,
+                settings: AppSettings, onOpen: @escaping () -> Void) -> Bool {
+        guard !settings.presentationMode, !isReporting else { return false }
+        dwell?.cancel()
+        summary = nil
+        isFinishing = false
+        reminder = id
+        let title = settings.deskTitle(agent)
+        let toast = Button { [weak self] in
+            self?.dismiss()
+            guard !settings.presentationMode else { return }
+            onOpen()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "bell.badge.fill").foregroundStyle(Ink.waiting)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Loc.t("Still waiting for your answer", "Всё ещё ждёт ответа"))
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.strong)
+                    Text([agent.project, title].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Ink.secondary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11).frame(width: 336).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(IslandSkin(theme: settings.islandTheme))
+        present(toast, at: anchor)
+        autoDismiss()
+        return true
+    }
+
+    private func autoDismiss() {
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6), tolerance: .milliseconds(50))
             guard !Task.isCancelled else { return }
@@ -109,7 +148,8 @@ final class IslandPanel {
     private func retract() {
         guard !reduceMotion() else { dismiss(); return }
         summary = nil
-        finishes = 0
+        isFinishing = false
+        reminder = nil
         panel.ignoresMouseEvents = true
         withAnimation(.easeInOut(duration: 0.22)) { reveal.expanded = false }
         expiry = Task { [weak self] in
@@ -123,7 +163,8 @@ final class IslandPanel {
         dwell?.cancel()
         expiry?.cancel()
         summary = nil
-        finishes = 0
+        isFinishing = false
+        reminder = nil
         clear()
     }
 

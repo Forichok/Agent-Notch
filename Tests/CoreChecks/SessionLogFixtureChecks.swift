@@ -143,12 +143,12 @@ struct SessionLogFixtureChecks {
         }
     }
 
-    func resumedDiscoveryExpectedFail() throws {
+    func resumedDiscovery() throws {
         try home { root in
             let file = try install("codex/resumed.jsonl", at: codexPath(daysAgo: 12), in: root)
             XCTAssertEqual(try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, now)
-            let agents = LogScanner(home: root, execRuns: { [] }).poll(now: now)!
-            XCTAssertEqual(agents.map(\.id), ["fixture-resumed"], "EXPECTED-FAIL: fresh mtime must outweigh the old date folder")
+            let agents = LogScanner(home: root, execRuns: { [] }, rolloutParents: { [:] }).poll(now: now)!
+            XCTAssertEqual(agents.map(\.id), ["fixture-resumed"], "Fresh mtime must outweigh the old date folder")
         }
     }
 
@@ -162,7 +162,7 @@ struct SessionLogFixtureChecks {
     func truncatedRecovery() throws {
         try home { root in
             let file = try install("codex/truncated.jsonl", at: codexPath(), in: root)
-            let scanner = LogScanner(home: root, execRuns: { [] })
+            let scanner = LogScanner(home: root, execRuns: { [] }, rolloutParents: { [:] })
             XCTAssertEqual(scanner.poll(now: now)!.map(\.state), [.working])
             XCTAssertEqual(DetailReader.read(path: file.path, vendor: .codex)?.lastMessage, "Complete message before tail.")
             let log = try session("codex/truncated.jsonl", vendor: .codex, id: "filename")
@@ -176,12 +176,40 @@ struct SessionLogFixtureChecks {
         }
     }
 
-    func truncatedTailExpectedFail() throws {
+    func truncatedTail() throws {
         try home { root in
             let file = try install("codex/truncated.jsonl", at: codexPath(), in: root)
             try append(data("codex/truncated-suffix.txt"), to: file)
-            XCTAssertEqual(DetailReader.read(path: file.path, vendor: .codex)?.commands.map(\.command),
-                           [], "EXPECTED-FAIL: detail must leave the uncommitted tail pending like the scanner")
+            for detail in [DetailReader.read(path: file.path, vendor: .codex),
+                           DetailReader.activity(path: file.path, vendor: .codex)] {
+                XCTAssertEqual(detail?.lastMessage, "Complete message before tail.")
+                XCTAssertEqual(detail?.commands.map(\.command), [], "The writer has not terminated the new record")
+            }
+            try append(Data([10]), to: file)
+            for detail in [DetailReader.read(path: file.path, vendor: .codex),
+                           DetailReader.activity(path: file.path, vendor: .codex)] {
+                XCTAssertEqual(detail?.commands.map(\.command), ["echo recovered"])
+            }
+        }
+    }
+
+    func longTruncatedTail() throws {
+        try home { root in
+            func prompt(_ text: String) throws -> Data {
+                try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["content": text]])
+            }
+            let file = root.appendingPathComponent("long.jsonl")
+            let lf = Data([10])
+            try (prompt("start") + lf + prompt("previous") + lf + prompt("pending")).write(to: file)
+            // With no LF in the activity tail, the older prompt scan finds the start of this record.
+            try append(Data(repeating: 32, count: 8 << 20), to: file)
+            let pending = try XCTUnwrap(DetailReader.read(path: file.path, vendor: .claude))
+            XCTAssertEqual(pending.startPrompt?.text, "start")
+            XCTAssertEqual(pending.prompts.map(\.text), ["previous"])
+            try append(lf, to: file)
+            let committed = try XCTUnwrap(DetailReader.read(path: file.path, vendor: .claude))
+            XCTAssertEqual(committed.startPrompt?.text, "start")
+            XCTAssertEqual(committed.prompts.map(\.text), ["previous", "pending"])
         }
     }
 

@@ -1,6 +1,21 @@
 import SwiftUI
 import NotchCore
 
+/// Pause animated samples that the form keeps mounted outside its viewport.
+struct SettingsPreviewActivity: ViewModifier {
+    @Environment(\.surfaceActive) private var windowVisible
+    @State private var inView = false
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.environment(\.surfaceActive, windowVisible && inView)
+                .onScrollVisibilityChange(threshold: 0.01) { inView = $0 }
+        } else {
+            content
+        }
+    }
+}
+
 struct SettingsAppearance: View {
     @ObservedObject var settings: AppSettings
     var searchAnchor: String?
@@ -47,6 +62,8 @@ struct SettingsAppearance: View {
             Section {
                 AppearanceTargets(settings: settings, target: $target).id(SettingsText.theme)
                 SettingsLivePreview(settings: settings, target: target)
+                    .id(target)
+                    .modifier(SettingsPreviewActivity())
                 SettingsStyleBar(settings: settings, target: target)
                 if target == .island {
                     Toggle(isOn: $settings.islandPreview) {
@@ -61,6 +78,9 @@ struct SettingsAppearance: View {
                     Picker(WidgetMenuText.size, selection: $settings.widget.size) {
                         ForEach(WidgetSize.allCases, id: \.self) { Text(WidgetMenuText.size($0)).tag($0) }
                     }.pickerStyle(.segmented)
+                    Toggle(isOn: $settings.widget.showProcessLoad) {
+                        SettingsLabel(WidgetMenuText.processLoad, hint: SettingsText.processLoadHint)
+                    }.toggleStyle(.switch).accessibilityIdentifier("widget-process-load")
                 }
                 SettingsThemePicker(settings: settings, target: target)
             }
@@ -81,13 +101,15 @@ struct SettingsAppearance: View {
                     if settings.theme != .terminal {
                         SettingsThemeMarkCard(theme: settings.currentTheme, selected: settings.usesThemeMarks) { settings.themeMarks = true }
                     }
-                }.padding(.vertical, 4).id(SettingsText.marks)
+                }.padding(.vertical, 4).modifier(SettingsPreviewActivity()).id(SettingsText.marks)
                 Picker(SettingsText.markSize, selection: $settings.appearance.markSize) {
                     ForEach(MarkSize.allCases, id: \.self) { Text(SettingsText.name($0.rawValue)).tag($0) }
                 }.pickerStyle(.segmented)
             }
             Section(SettingsText.vendorIcons) {
-                ForEach(Vendor.allCases, id: \.self) { SettingsVendorIconRow(settings: settings, vendor: $0) }.id(SettingsText.vendorIcons)
+                ForEach(Vendor.allCases, id: \.self) {
+                    SettingsVendorIconRow(settings: settings, vendor: $0).modifier(SettingsPreviewActivity())
+                }.id(SettingsText.vendorIcons)
                 Text(SettingsText.vendorIconHelp).font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -220,9 +242,17 @@ struct SettingsLivePreview: View {
             store.useFixture(agents.enumerated().map { i, agent in
                 var agent = agent
                 agent.startedAt = now - Double(180 + i * 420)
+                if target == .widget && agent.vendor == .claude { agent.logPath = "/preview/\(agent.id).jsonl" }
                 if agent.parentId == nil { agent.branch = agent.title }
                 return agent
             })
+            if target == .widget, let row = store.agents.first(where: { $0.vendor == .claude }) {
+                for load in [7.4, 25, 16, 105, 61, 43, 75, 58, 31, 18.5] {
+                    let reading = SessionResources.example(scope: .sessionProcess, cpuPercent: load,
+                                                           residentBytes: 448 << 20, processNumber: 1)
+                    store.listResources.update(from: [row], visible: [row], batch: [row.id: reading])
+                }
+            }
             // Made-up amounts, so «Примерная цена сессии» shows its effect too.
             let costs = Dictionary(uniqueKeysWithValues: store.agents.enumerated().map { i, agent in
                 (agent.id, SessionCost(tokens: 1, usd: 0.18 + Double(i) * 0.37))

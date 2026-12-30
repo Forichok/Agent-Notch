@@ -1,0 +1,3 @@
+GENERATE_INFOPLIST_FILE = YES
+PRODUCT_BUNDLE_IDENTIFIER = com.forichok.agentnotch.mobile.uitests
+TEST_TARGET_NAME = AgentNotch

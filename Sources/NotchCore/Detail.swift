@@ -21,10 +21,13 @@ public struct FileChange: Equatable, Sendable {
     public var path: String
     public var added: Int
     public var removed: Int
-    /// When the file was last changed; lets the finish toast count only this run's files.
+    /// Latest file-event timestamp, used to count files for a finished run.
     public var at: Double?
-    public init(path: String, added: Int, removed: Int, at: Double? = nil) {
+    /// Time of the last confirmed write, if there is no later unconfirmed attempt.
+    public var confirmedAt: Double?
+    public init(path: String, added: Int, removed: Int, at: Double? = nil, confirmedAt: Double? = nil) {
         self.path = path; self.added = added; self.removed = removed; self.at = at
+        self.confirmedAt = confirmedAt
     }
 }
 
@@ -34,6 +37,11 @@ public struct CommandRun: Equatable, Sendable {
     public var commit: String?
     public var ok: Bool?
     public var at: Double?
+    /// Time of the recorded final result.
+    public var finishedAt: Double?
+    /// Working directory attached to the full command, when the log identifies both.
+    public internal(set) var executionDirectory: String?
+    var hasConfirmedStart: Bool
     /// Shell predicates and filenames containing "test" say nothing about a test suite.
     public var isTest: Bool {
         let run = command.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -70,8 +78,12 @@ public struct CommandRun: Equatable, Sendable {
         let name = (path as NSString).lastPathComponent
         return name == "test.sh" || (name.hasPrefix("test-") && name.hasSuffix(".sh"))
     }
-    public init(command: String, ok: Bool? = nil, at: Double? = nil, commit: String? = nil) {
+    public init(command: String, ok: Bool? = nil, at: Double? = nil, commit: String? = nil, finishedAt: Double? = nil,
+                executionDirectory: String? = nil, hasConfirmedStart: Bool = true) {
         self.command = command; self.ok = ok; self.at = at; self.commit = commit
+        self.finishedAt = finishedAt
+        self.executionDirectory = executionDirectory
+        self.hasConfirmedStart = hasConfirmedStart
     }
 }
 
@@ -107,6 +119,20 @@ public struct AgentDetail: Equatable, Sendable {
     public var plan: [PlanItem]
     public var files: [FileChange]
     public var commands: [CommandRun]
+    /// A desktop process may have a session ID before its actual command is known.
+    var pendingCommandAt: Double?
+
+    /// Results can arrive out of order. An earlier success cannot vouch for a later retry.
+    public func latestTest(since: Double? = nil) -> CommandRun? {
+        var latest: CommandRun?
+        for command in commands.reversed() {
+            if let since, let at = command.at, at < since { continue }
+            if let current = latest, (current.at ?? .infinity) >= (command.at ?? -.infinity) { continue }
+            if command.isTest { latest = command }
+        }
+        if let pendingCommandAt, latest?.ok == true, pendingCommandAt >= (latest?.at ?? -.infinity) { return nil }
+        return latest
+    }
     public var lastMessage: String?
     public var errors: [DetailError]
     public var meta: DetailMeta

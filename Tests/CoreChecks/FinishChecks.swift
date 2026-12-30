@@ -21,6 +21,18 @@ struct FinishChecks {
         // Work stamped before this run does not count.
         XCTAssertEqual(FinishSummary.line(d, since: 105), "готово · 3 файла · коммит abc1234")
         XCTAssertFalse(FinishSummary.madeCommit(d, since: 120))
+        for run in [CommandRun(command: "git commit -m ready"),
+                    CommandRun(command: "git commit --dry-run", ok: true),
+                    CommandRun(command: "git log --grep commit", ok: true),
+                    CommandRun(command: "echo git commit -m ready", ok: true),
+                    CommandRun(command: "git commit --help", ok: true)] {
+            let noCommit = AgentDetail(commands: [run])
+            XCTAssertFalse(FinishSummary.madeCommit(noCommit, since: nil))
+            XCTAssertEqual(FinishSummary.line(noCommit), "готово", run.command)
+        }
+        XCTAssertTrue(FinishSummary.madeCommit(AgentDetail(commands: [
+            CommandRun(command: "git -C '/tmp/a b' commit -m ready", ok: true)
+        ]), since: nil))
         // Files changed before this run are not counted; unstamped ones stay.
         d.files = [FileChange(path: "a", added: 1, removed: 0, at: 90), FileChange(path: "b", added: 1, removed: 0, at: 120),
                    FileChange(path: "c", added: 1, removed: 0)]

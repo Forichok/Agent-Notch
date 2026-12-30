@@ -30,7 +30,7 @@ enum AppearanceTarget: CaseIterable {
 
     static func matching(_ term: String) -> Self? {
         if [SettingsText.islandStyle, SettingsText.islandPreview].contains(term) { return .island }
-        if [WidgetMenuText.style, WidgetMenuText.size, WidgetMenuText.title].contains(term) { return .widget }
+        if [WidgetMenuText.style, WidgetMenuText.size, WidgetMenuText.title, WidgetMenuText.processLoad].contains(term) { return .widget }
         if term == SettingsText.theme || ThemeID.allCases.contains(where: { SettingsText.theme($0) == term }) { return .app }
         return nil
     }

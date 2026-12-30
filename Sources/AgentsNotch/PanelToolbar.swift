@@ -88,6 +88,7 @@ struct PanelToolbar: View {
                 } else {
                     lead
                     Spacer(minLength: 2)
+                    if !history && !agents.isEmpty { ProcessLoadToggle() }
                     KeepAwakeToggle().padding(.trailing, 4)
                     if !agents.isEmpty {
                         let label = history ? Loc.t("Show sessions", "Показать сессии") : historyTitle

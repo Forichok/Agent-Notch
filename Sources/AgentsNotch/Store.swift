@@ -6,13 +6,38 @@ import NotchCore
 @MainActor
 final class Store: ObservableObject {
     let settings: AppSettings
-    init(settings: AppSettings? = nil) {
+    private let hookInstaller: HookInstaller
+    init(settings: AppSettings? = nil, hookInstaller: HookInstaller = HookInstaller()) {
         self.settings = settings ?? .shared
+        self.hookInstaller = hookInstaller
         usage.readsCost = { [weak self] in self?.settings.rowPartShown(.cost) ?? false }
         usage.limitThreshold = { [weak self] in self?.settings.limits.warningPercent ?? 80 }
         usage.onSound = { [weak self] event in self?.play(event) }
         retentionChanges = self.settings.$appearance.map(\.finishedMinutes).removeDuplicates().dropFirst()
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.publishHookExpiry() }
+        finisher.wantsNoticeFor = { [weak self] agent in
+            guard let self else { return false }
+            return self.settings.finishToast && !self.settings.presentationMode && self.includesForAttention(agent)
+        }
+        finisher.wantsSoundFor = { [weak self] agent in
+            guard let self else { return false }
+            return self.settings.sounds && !self.settings.presentationMode && self.includesForAttention(agent)
+                && !self.settings.soundEvents[.agentFinished].isEmpty && self.settings.soundEvents.volume > 0
+        }
+        finisher.onSound = { [weak self] in self?.play(.agentFinished) }
+        finishToastChanges = self.settings.$finishToast.dropFirst().sink { [weak self] enabled in
+            if !enabled { self?.finisher.cancelNotices() }
+        }
+        automaticSoundChanges = self.settings.$sounds.dropFirst().sink { [weak self] enabled in
+            if !enabled { self?.finisher.cancelSounds() }
+        }
+        presentationChanges = self.settings.$presentationMode.dropFirst().sink { [weak self] enabled in
+            guard let self, enabled else { return }
+            self.finisher.cancel()
+            self.checkingEdits.removeAll()
+            let now = Date().timeIntervalSince1970
+            self.refreshAttentionReminders(self.hookOutput(now: now).agents, now: now, presenting: true)
+        }
     }
 
     @Published private(set) var agents: [Agent] = [] {
@@ -42,13 +67,18 @@ final class Store: ObservableObject {
     var forceCramped = false
     /// Called when something new starts waiting for you.
     var onNewAsk: (() -> Void)?
+    var onAttentionReminder: ((AttentionReminder) -> Bool)?
+    @Published private(set) var requestsOnlySessions: Set<Agent.ID> = []
 
     /// Announces agents that finish; NotchController shows its notices as a toast.
     let finisher = FinishNotifier()
     private var route = AnswerRoute()
     let usage = UsageModel()
+    let listResources = ListResourceMonitor()
     let activity = PanelActivity()
     let desk = WorkDesk()
+    /// A receipt belongs to a single ticket, never to the session's next request.
+    let deskReceipts = PassthroughSubject<DeskReceipt, Never>()
     @Published var destination: DeskDestination?
     private let scanner = LogScanner()
     private let names = ProjectNames()
@@ -62,26 +92,148 @@ final class Store: ObservableObject {
     private var hookPublication = HookOutputPublication()
     private var hookExpiryTimer: Timer?
     private var retentionChanges: AnyCancellable?
+    private var finishToastChanges: AnyCancellable?
+    private var automaticSoundChanges: AnyCancellable?
+    private var presentationChanges: AnyCancellable?
     private var watcher: FileWatcher?
     private var processWatcher: ProcessWatcher?
     private var watchedPaths: [String] = []
     private var watchedRoots: [String] = []
     private var pendingChanges: FileChanges?
     private var server: HookServer?
+    private(set) var editTargets = EditOverlap.Targets()
+    @Published private(set) var editIdentities = EditOverlap.Identities()
+    private var editLookup: Task<Void, Never>?
+    private var checkingEdits: [Int: UUID] = [:]
     private var deliverySounds: [Int: SoundEvent] = [:]
     private var deliveryAudit: [Int: (HookEvent, HookDecision)] = [:]
-    private var fakeTicket = 1_000_000
+    // HookServer issues positive tickets. Negative ones exist only in snapshots and UI tests.
+    private var fakeTicket = Int.min
     private var soundWatcher = SoundAgentWatcher()
+    private var sessionSounds = SessionSoundPolicy()
+    private var silentFinishes = Set<Agent.ID>()
+    private var requestInspection = RequestInspectionSound()
+    private var reminderSchedule = AttentionReminderSchedule()
 
-    private func play(_ event: SoundEvent) { SoundPlayer.shared.play(event, settings: settings) }
+    private func play(_ event: SoundEvent, for id: Agent.ID? = nil, request: DeskRequestID? = nil) {
+        guard !settings.presentationMode,
+              id.map({ sessionSounds.allows(event, for: $0) }) ?? true,
+              !event.isAttentionRequest || !requestInspection.suppresses(request) else { return }
+        SoundPlayer.shared.play(event, settings: settings)
+    }
+
+    func setRequestsOnly(_ enabled: Bool, for id: Agent.ID) {
+        if enabled {
+            let now = Date().timeIntervalSince1970
+            guard let agent = hookOutput(now: now).agents.first(where: { $0.id == id }) else { return }
+            sessionSounds.enable(for: agent, now: now)
+        } else {
+            sessionSounds.disable(for: id)
+        }
+        publishRequestsOnly()
+    }
+
+    private func publishRequestsOnly() {
+        let next = sessionSounds.active
+        if next != requestsOnlySessions { requestsOnlySessions = next }
+    }
+
+    func showRequestInInspector(_ id: DeskRequestID) {
+        guard id.resolve(in: hooks.pending)?.delivery == .waiting else { return }
+        requestInspection.show(id)
+        markRequestSeen(id)
+    }
+
+    func hideRequestInInspector(_ id: DeskRequestID) {
+        requestInspection.hide(id)
+    }
+
+    func markRequestSeen(_ id: DeskRequestID) {
+        guard id.resolve(in: hooks.pending)?.delivery == .waiting else { return }
+        reminderSchedule.markSeen(.hook(id.ticket))
+    }
+
+    func markWaitingSessionSeen(_ id: Agent.ID) {
+        guard let agent = shown.first(where: { $0.id == id && $0.state == .waiting && $0.hasPendingAsk }),
+              !hooks.pending.contains(where: { $0.event.agentKey == id }) else { return }
+        reminderSchedule.markSeen(AttentionReminderSchedule.Candidate(waiting: agent, eligible: true, hooks: hooks).id)
+    }
+
+    private func includesForAttention(_ agent: Agent) -> Bool {
+        settings.listFilter.includes(vendor: agent.vendor, project: agent.project, cwd: agent.cwd)
+    }
+
+    func refreshAttentionReminders(_ rows: [Agent], now: Double, deliver: Bool = false, presenting: Bool? = nil) {
+        let quiet = presenting ?? settings.presentationMode
+        let held = Set(hooks.pending.map(\.event.agentKey))
+        let owners = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let requests = hooks.pending.filter { $0.delivery == .waiting && !$0.event.answeredElsewhere }
+        let filter = settings.listFilter
+        let hooked = requests.map { ask in
+            let owner = owners[ask.event.agentKey]
+            let visible = !filter.shouldPass(ask.event, project: names.name(for: ask.event.cwd),
+                                             answerFromNotch: settings.answerFromNotch, owner: owner)
+            return AttentionReminderSchedule.Candidate(id: .hook(ask.ticket), requestedAt: ask.at,
+                                                        expiresAt: ask.at + Double(HookInstaller.wait), eligible: visible && !quiet)
+        }
+        let native = rows.filter { $0.state == .waiting && $0.hasPendingAsk && !held.contains($0.id) }.map { agent in
+            AttentionReminderSchedule.Candidate(waiting: agent, eligible: !quiet &&
+                !soundWatcher.hasResolvedRequest(for: agent.id) && includesForAttention(agent), hooks: hooks)
+        }
+        let due = reminderSchedule.update(hooked + native, now: now, deliver: deliver)
+        for id in due {
+            let reminder: AttentionReminder
+            switch id {
+            case .hook(let ticket):
+                guard let ask = requests.first(where: { $0.ticket == ticket }) else { continue }
+                reminder = .request(DeskRequestID(ask))
+            case .waiting:
+                reminder = .session(id)
+            }
+            if onAttentionReminder?(reminder) == true { reminderSchedule.markSeen(id) }
+        }
+    }
+
+    private func updateSessionSounds(_ rows: [Agent], now: Double) {
+        let sounds = soundWatcher.updateAttributed(settings.visibleAgents(rows, store: self))
+        let finishingPolicy = sessionSounds
+        sessionSounds.update(rows)
+        publishRequestsOnly()
+        let suppressed = silentFinishes
+        silentFinishes.removeAll()
+        var finishes: [Agent] = []
+        var played = Set<SoundEvent>()
+        for sound in sounds {
+            let id = sound.agent.id
+            let event = sound.event
+            if event == .agentFinished {
+                if !suppressed.contains(id), finishingPolicy.allows(event, for: id) { finishes.append(sound.agent) }
+                continue
+            }
+            guard sessionSounds.allows(event, for: id) else { continue }
+            if event.isAttentionRequest,
+               let ask = hooks.pending.first(where: { $0.event.agentKey == id && $0.delivery == .waiting }),
+               requestInspection.suppresses(DeskRequestID(ask)) { continue }
+            if played.insert(event).inserted { play(event) }
+        }
+        finisher.check(settings.listFilter.apply(rows), sounds: finishes, now: now)
+    }
 
     func visibilityChanged() {
         passHiddenRequests()
         soundWatcher.seed(shown)
+        let now = Date().timeIntervalSince1970
+        refreshAttentionReminders(hookOutput(now: now).agents, now: now)
     }
 
     /// Agents as drawn: the logs with open requests and on-screen prompts laid over.
     var shown: [Agent] { settings.visibleAgents(hooks.apply(to: agents, now: Date().timeIntervalSince1970, finishedRetention: Double(settings.appearance.finishedMinutes) * 60, project: names.name(for:)), store: self) }
+
+    /// Applying hooks here has no approval or read side effects.
+    func mobileAgents(_ daily: [Agent], now: Double) -> [Agent] {
+        hooks.apply(to: daily, now: now, finishedRetention: 86_400, project: names.name(for:))
+    }
+
     /// Pending delivery failures stay in the approval list only, never in the daily archive or launch menu.
     var deskProjects: [ProjectNode] { settings.projects(from: settings.listFilter.apply(shown)) }
     var projects: [ProjectNode] { settings.projects(from: shown) }
@@ -93,12 +245,13 @@ final class Store: ObservableObject {
         agents = fixture
         var tickets: [Int] = []
         for e in asks {
-            fakeTicket += 1
             let now = Date().timeIntervalSince1970 - askAge
-            var next = hooks
-            _ = next.receive(e, ticket: fakeTicket, now: now)
-            if next != hooks { hookPublication.record(e, ticket: fakeTicket, now: now) }
-            hooks = next
+            if e.isPromptShown {
+                _ = hooks.receive(e, ticket: nil, now: now)
+                continue
+            }
+            fakeTicket += 1
+            _ = hooks.receive(e, ticket: fakeTicket, now: now)
             tickets.append(fakeTicket)
         }
         for (index, ticket) in tickets.enumerated() {
@@ -124,42 +277,55 @@ final class Store: ObservableObject {
                 self?.poll()
             }
         }
-        startHooks()
+        do {
+            try startHooks()
+        } catch {
+            NSLog("agents-notch: hook socket failed: \(error)")
+            play(.operationFailed)
+        }
     }
 
     /// One scan now; the callback runs on the main actor after the agents are published.
     private func watch(_ paths: [String]) {
         let targets = FileWatcher.roots(for: paths, shallowPaths: scanner.watchRootPaths)
-        guard paths != watchedPaths || targets != watchedRoots else { return }
+        guard paths != watchedPaths || targets != watchedRoots || watcher?.hasReplacedDirectory == true else { return }
         watchedPaths = paths
         watchedRoots = targets
-        watcher = FileWatcher(paths: paths, shallowPaths: scanner.watchRootPaths) { [weak self] changes in
+        watcher = FileWatcher(paths: paths, shallowPaths: scanner.watchRootPaths,
+                              sqliteDatabasePath: scanner.watchDatabasePath) { [weak self] changes in
             Task { @MainActor in self?.poll(changes: changes) }
         }
     }
 
-    private func hookOutput(now: Double) -> [Agent] {
-        hooks.apply(to: agents, now: now, finishedRetention: Double(settings.appearance.finishedMinutes) * 60,
-                    project: names.name(for:))
+    private func hookOutput(now: Double) -> (agents: [Agent], nextExpiry: Double?) {
+        hooks.output(for: agents, now: now, finishedRetention: Double(settings.appearance.finishedMinutes) * 60,
+                     project: names.name(for:))
     }
 
     private func rememberHookOutput() {
-        _ = hookPublication.update(hookOutput(now: Date().timeIntervalSince1970))
-        scheduleHookExpiry()
+        let now = Date().timeIntervalSince1970
+        let output = hookOutput(now: now)
+        prepareEditTargets(output.agents)
+        _ = hookPublication.update(output.agents)
+        scheduleHookExpiry(output.nextExpiry)
+        refreshAttentionReminders(output.agents, now: now)
     }
 
     /// A scan can leave both stored properties unchanged while a hook-ended turn or shown prompt expires.
     private func publishHookExpiry() {
-        if hookPublication.update(hookOutput(now: Date().timeIntervalSince1970)) { objectWillChange.send() }
-        scheduleHookExpiry()
+        let now = Date().timeIntervalSince1970
+        let output = hookOutput(now: now)
+        if hookPublication.update(output.agents) { objectWillChange.send() }
+        scheduleHookExpiry(output.nextExpiry)
+        refreshAttentionReminders(output.agents, now: now)
     }
 
-    private func scheduleHookExpiry() {
+    private func scheduleHookExpiry(_ expiry: Double?) {
+        if let expiry, let timer = hookExpiryTimer, timer.isValid,
+           timer.fireDate == Date(timeIntervalSince1970: expiry) { return }
         hookExpiryTimer?.invalidate()
         hookExpiryTimer = nil
-        let now = Date().timeIntervalSince1970
-        guard let expiry = hookPublication.nextExpiry(agents: agents, hooks: hooks, now: now,
-                                                      retention: Double(settings.appearance.finishedMinutes) * 60) else { return }
+        guard let expiry else { return }
         let timer = Timer(fire: Date(timeIntervalSince1970: expiry), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.publishHookExpiry() }
         }
@@ -168,12 +334,16 @@ final class Store: ObservableObject {
     }
 
     private func updateLivenessTimer() {
+        // A standalone hook listener has no scanner or process watcher running.
+        guard timer != nil else { return }
         let live = agents.contains { $0.state != .done } || !hooks.pending.isEmpty || watcher?.isWatching != true
-        if live, livenessTimer == nil {
-            livenessTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        let interval = watcher?.isWatching == true ? FileChanges.activeLogInterval : 1.5
+        if live, livenessTimer?.timeInterval != interval {
+            livenessTimer?.invalidate()
+            livenessTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.poll(changes: self.watcher?.isWatching == true ? .paths([]) : .full)
+                    self.poll(changes: self.watcher?.isWatching == true ? .activeLogs : .full)
                 }
             }
         } else if !live {
@@ -202,7 +372,7 @@ final class Store: ObservableObject {
         let retention = Double(settings.appearance.finishedMinutes) * 60
         queue.async {
             let next = scanner.poll(finishedRetention: retention, changes: changes)
-            let paths = changes == .paths([]) ? nil : scanner.watchPaths
+            let paths = changes == .paths([]) || changes == .activeLogs ? nil : scanner.watchPaths
             let expiry = scanner.nextRetentionExpiry
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -216,11 +386,11 @@ final class Store: ObservableObject {
                 let stale = hooks.expire(agents: self.agents, now: Date().timeIntervalSince1970)
                 if !stale.isEmpty { self.hooks = hooks }
                 for ticket in stale { self.deliverySounds[ticket] = nil }
-                self.publishHookExpiry()
-                if let next {
-                    self.finisher.check(self.settings.listFilter.apply(self.hooks.apply(to: next, now: Date().timeIntervalSince1970, finishedRetention: retention, project: self.names.name(for:))))
-                    for event in Set(self.soundWatcher.update(self.shown)) { self.play(event) }
-                }
+                if let timer = self.hookExpiryTimer, timer.fireDate <= Date() { self.publishHookExpiry() }
+                let now = Date().timeIntervalSince1970
+                let rows = self.hookOutput(now: now).agents
+                if next != nil { self.updateSessionSounds(rows, now: now) }
+                self.refreshAttentionReminders(rows, now: now, deliver: true)
                 if let paths { self.watch(paths) }
                 self.retentionExpiry = expiry
                 self.updateLivenessTimer()
@@ -238,8 +408,25 @@ final class Store: ObservableObject {
 
     // MARK: hooks
 
-    private func startHooks() {
-        let server = HookServer()
+    /// Permissions can concern a slow or disconnected volume. Keep metadata lookup off the UI thread.
+    private func prepareEditTargets(_ rows: [Agent]) {
+        let next = hooks.pending.isEmpty ? EditOverlap.Targets() : EditOverlap.Targets(pending: hooks.pending, agents: rows)
+        guard next != editTargets else { return }
+        editLookup?.cancel()
+        checkingEdits.removeAll()
+        editTargets = next
+        editIdentities = EditOverlap.Identities()
+        guard next.needsLookup else { return }
+        editLookup = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { next.lookup() }.value
+            guard !Task.isCancelled, self?.editTargets == next else { return }
+            self?.editIdentities = result
+        }
+    }
+
+    @discardableResult
+    func startHooks() throws -> HookServer {
+        let server = HookServer(path: ConnectionReport.socketPath(hookInstaller))
         server.onEvent = { [weak self] e, ticket in
             Task { @MainActor in self?.receive(e, ticket: ticket) }
         }
@@ -254,13 +441,9 @@ final class Store: ObservableObject {
                 self.soundWatcher.resolve(ask.event.agentKey)
             }
         }
-        do {
-            try server.start()
-            self.server = server
-        } catch {
-            NSLog("agents-notch: hook socket failed: \(error)")
-            play(.operationFailed)
-        }
+        try server.start()
+        self.server = server
+        return server
     }
 
     private func receivedDelivery(_ ticket: Int, _ status: AnswerDelivery) {
@@ -268,18 +451,21 @@ final class Store: ObservableObject {
         hooks.delivery(ticket, status)
         guard status == .delivered || status == .notDelivered else { return }
         if let (event, decision) = deliveryAudit.removeValue(forKey: ticket) {
-            Audit.record(event, decision, delivery: status)
+            Audit.record(event, decision, delivery: status, home: hookInstaller.home)
         }
         if let ask { soundWatcher.resolve(ask.event.agentKey) }
         let sound = deliverySounds.removeValue(forKey: ticket)
         if ask?.delivery == .sent {
-            if status == .notDelivered { play(.operationFailed) }
-            else if let sound { play(sound) }
+            if status == .delivered, let ask {
+                deskReceipts.send(DeskReceipt(id: DeskRequestID(ask), result: .delivered))
+            }
+            if status == .notDelivered { play(.operationFailed, for: ask?.event.agentKey) }
+            else if let sound { play(sound, for: ask?.event.agentKey) }
         }
     }
 
     private func receive(_ e: HookEvent, ticket: Int?) {
-        try? ConnectionReceipt(installer: HookInstaller()).record(e.vendor)
+        try? ConnectionReceipt(installer: hookInstaller).record(e.vendor)
         let receivedTicket = ticket
         var ticket = ticket
         let now = Date().timeIntervalSince1970
@@ -293,15 +479,24 @@ final class Store: ObservableObject {
             ticket = nil
         }
         if e.name == "SubagentStop", e.agentId == nil { return }
-        let wasWaiting = hooks.pending.count
         var next = hooks
         let stale = next.receive(e, ticket: ticket, now: now)
-        if next != hooks { hookPublication.record(e, ticket: ticket, now: now) }
-        hooks = next
+        let accepted = next != hooks
+        if accepted { hooks = next }
         for ticket in stale { server?.handBack(ticket) }
-        if e.name == "UserPromptSubmit" {
+        if e.name == "UserPromptSubmit", accepted {
             soundWatcher.resume(e.agentKey)
-        } else if !stale.isEmpty || ["Stop", "SessionEnd", "SubagentStop"].contains(e.name) {
+            sessionSounds.disable(for: e.agentKey)
+            silentFinishes.remove(e.agentKey)
+            publishRequestsOnly()
+        } else if accepted, ["Stop", "SessionEnd", "SubagentStop"].contains(e.name) {
+            soundWatcher.resolve(e.agentKey)
+            let previous = sessionSounds.active
+            sessionSounds.update(hookOutput(now: now).agents)
+            // The next scan supplies the final transcript boundary for the finish notice.
+            silentFinishes.formUnion(previous.subtracting(sessionSounds.active))
+            publishRequestsOnly()
+        } else if !stale.isEmpty {
             soundWatcher.resolve(e.agentKey)
         }
         if e.name == "PostToolUse", !hooks.pending.contains(where: { $0.event.agentKey == e.agentKey }) {
@@ -314,12 +509,15 @@ final class Store: ObservableObject {
         // A fresh permission handled in the agent's window still starts a new waiting event.
         // The permission after handing back a question/plan is the same request.
         if e.isPermission, ticket == nil, !handedBack, visible {
-            if let event = soundWatcher.request(e, ticket: receivedTicket) { play(event) }
+            if let event = soundWatcher.request(e, ticket: receivedTicket) { play(event, for: e.agentKey) }
         }
         // A held request always has a row; a prompt shown elsewhere only matters for agents in the list.
-        if hooks.pending.count > wasWaiting
+        let held = ticket.flatMap { ticket in hooks.pending.first { $0.ticket == ticket && $0.delivery == .waiting } }
+        if held != nil
             || (e.isPromptShown && settings.listFilter.includes(vendor: e.vendor, project: names.name(for: e.cwd), cwd: e.cwd)) {
-            if let event = soundWatcher.request(e, ticket: receivedTicket) { play(event) }
+            if let event = soundWatcher.request(e, ticket: receivedTicket) {
+                play(event, for: e.agentKey, request: held.map(DeskRequestID.init))
+            }
             onNewAsk?()
         }
     }
@@ -331,33 +529,77 @@ final class Store: ObservableObject {
     }
 
     /// The human's answer from the notch. `.pass` hands the question back to the agent's own window.
-    func decide(_ p: PendingAsk, _ d: HookDecision) {
-        guard !repeatedClick, hooks.send(p) else { return }
+    func decide(_ p: PendingAsk, _ d: HookDecision, compared: EditComparisonKey? = nil) {
+        guard !repeatedClick else { return }
+        if d == .allow, p.event.proposedChange != nil, editTargets.needsLookup {
+            // A link may have changed since the preview. Revalidate before sending this exact answer.
+            guard checkingEdits[p.ticket] == nil, editReviewPlan(for: p).permits(compared) else { return }
+            let token = UUID(), start = ContinuousClock.now, targets = editTargets
+            checkingEdits[p.ticket] = token
+            Task { [weak self] in
+                let result = await Task.detached(priority: .userInitiated) { targets.lookup() }.value
+                guard let self, self.checkingEdits[p.ticket] == token, self.editTargets == targets else { return }
+                self.checkingEdits[p.ticket] = nil
+                self.editLookup?.cancel()
+                if self.editIdentities != result { self.editIdentities = result }
+                guard start.duration(to: .now) < .seconds(1) else { return }
+                self.submit(p, d, compared: compared)
+            }
+            return
+        }
+        submit(p, d, compared: compared)
+    }
+
+    private func submit(_ p: PendingAsk, _ d: HookDecision, compared: EditComparisonKey?) {
+        guard d == .pass || (settings.answerFromNotch && !settings.presentationMode),
+              DeskRequestID(p).resolve(in: hooks.pending) == p, p.delivery == .waiting else { return }
+        if p.event.proposedChange != nil {
+            switch d {
+            case .allow:
+                guard editReviewPlan(for: p).permits(compared) else { return }
+            case .allowAlways, .allowWith: return
+            case .pass, .deny, .denyWith: break
+            }
+        }
+        if case .denyWith(let text) = d, !p.event.isPlan {
+            guard p.event.denial(with: text) == d else { return }
+        } else {
+            guard p.event.canAllowFromNotch || d == .deny || d == .pass else { return }
+        }
+        guard hooks.send(p) else { return }
+        if p.ticket < 0 {
+            if d == .pass { hooks.resolve(p.ticket) }
+            else { hooks.delivery(p.ticket, .notDelivered) }
+            return
+        }
         // Hand-back prints no decision and needs no stdout receipt.
         if d == .pass {
             hooks.resolve(p.ticket)
             soundWatcher.resolve(p.event.agentKey)
-            Audit.record(p.event, d)
+            Audit.record(p.event, d, home: hookInstaller.home)
             server?.handBack(p.ticket)
-            play(.handedBack)
+            deskReceipts.send(DeskReceipt(id: DeskRequestID(p), result: .handedBack))
+            play(.handedBack, for: p.event.agentKey)
             return
         }
         deliverySounds[p.ticket] = SoundEvent.decision(d, for: p.event)
-        deliveryAudit[p.ticket] = (p.event, d)
+        deliveryAudit[p.ticket] = (p.event.withoutPreview, d.name == "deny" ? .deny : d)
         if let server { server.answer(p.ticket, d, toolUseID: p.toolUseID) }
         else { receivedDelivery(p.ticket, .notDelivered) }
     }
 
     /// "Всегда": allow and keep the rule. Claude gets it in the reply; for Codex the app writes the rule file and the reply is a plain allow.
     func decideAlways(_ p: PendingAsk) {
+        guard p.ticket > 0, settings.answerFromNotch, !settings.presentationMode,
+              DeskRequestID(p).resolve(in: hooks.pending) == p else { return }
         guard !repeatedClick, hooks.pending.contains(where: { $0.ticket == p.ticket && $0.toolUseID == p.toolUseID && $0.delivery == .waiting }), !p.event.needsClick, let rule = AlwaysRule.suggest(for: p.event) else { return }
         if p.event.vendor == .codex {
             if let prefix = rule.prefix {
-                do { try CodexRules.add(prefix: prefix, home: FileManager.default.homeDirectoryForCurrentUser) }
-                catch { NSLog("agents-notch: codex rule failed: \(error)"); play(.operationFailed); return }
+                do { try CodexRules.add(prefix: prefix, home: hookInstaller.home) }
+                catch { NSLog("agents-notch: codex rule failed: \(error)"); play(.operationFailed, for: p.event.agentKey); return }
             }
             guard hooks.send(p) else { return }
-            deliveryAudit[p.ticket] = (p.event, .allowAlways(rule))
+            deliveryAudit[p.ticket] = (p.event.withoutPreview, .allowAlways(rule))
             deliverySounds[p.ticket] = .alwaysAllowed
             if let server { server.answer(p.ticket, .allow, toolUseID: p.toolUseID) }
             else { receivedDelivery(p.ticket, .notDelivered) }
@@ -384,6 +626,7 @@ final class Store: ObservableObject {
     /// The hotkeys answer only the request the open list has shown with the hint for at least half a second,
     /// so a keypress never lands on a request that just appeared or one nobody has seen. Never allows a click-only request.
     func decideByHotkey(_ d: HookDecision) -> Bool {
+        guard !settings.presentationMode, settings.answerFromNotch else { return false }
         let now = Date().timeIntervalSince1970
         guard let shownAt = listShownAt, let p = hooks.pending.first(where: { $0.delivery == .waiting }), let h = hinted, h.ticket == p.ticket,
               now - max(shownAt, h.since) >= 0.5, !p.event.isQuestion, !p.event.isPlan, d != .allow || !p.event.needsClick else { return false }
@@ -399,18 +642,22 @@ final class Store: ObservableObject {
 
     // MARK: chat
 
-    func select(_ agent: Agent) { selected = agent.id }
+    func select(_ agent: Agent) {
+        guard !settings.presentationMode else { return }
+        selected = agent.id
+    }
 
     var jumpScreen: () -> NSScreen? = { nil }
     private let jumpToast = JumpToast()
 
     func open(_ agent: Agent) {
-        play(.agentOpened)
+        guard !settings.presentationMode else { return }
+        play(.agentOpened, for: agent.id)
         let screen = NSApp.currentEvent?.window?.screen ?? jumpScreen()
             ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
         Opener.open(agent: JumpResolver.owner(of: agent, in: shown)) { [weak self] command, terminalOrigin in
             MainActor.assumeIsolated {
-                guard let self, let screen else { return }
+                guard let self, let screen, !self.settings.presentationMode else { return }
                 self.jumpToast.show(command: command, terminalOrigin: terminalOrigin, screen: screen, settings: self.settings)
             }
         }
@@ -422,9 +669,9 @@ enum Audit {
     private static let lock = NSLock()
     private static let maxBytes = 1_048_576
 
-    static func record(_ e: HookEvent, _ d: HookDecision, delivery: AnswerDelivery? = nil) {
-        let url = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/AgentsNotch/decisions.jsonl")
+    static func record(_ e: HookEvent, _ d: HookDecision, delivery: AnswerDelivery? = nil,
+                       home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        let url = home.appendingPathComponent("Library/Application Support/AgentsNotch/decisions.jsonl")
         var row: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "decision": d.name,
                                   "vendor": e.vendor.rawValue, "session": e.agentKey, "tool": e.tool ?? "", "detail": e.detail ?? "",
                                   "cwd": e.cwd ?? "", "tool_use_id": e.toolUseID ?? ""]
@@ -466,34 +713,6 @@ enum Audit {
 /// Only effective row changes publish. Ordering from a scanner is not a visible hook change.
 struct HookOutputPublication {
     private var rows: [Agent] = []
-    private var turnTimes: [String: Double] = [:]
-    private var promptExpiries: [String: Double] = [:]
-
-    /// Record only events accepted by HookState, using the same receipt instant.
-    mutating func record(_ event: HookEvent, ticket: Int?, now: Double) {
-        if ["Stop", "SessionEnd", "SubagentStop"].contains(event.name) {
-            turnTimes[event.agentKey] = event.occurredAt ?? now
-        } else if ["UserPromptSubmit", "PreToolUse", "PostToolUse"].contains(event.name) {
-            turnTimes[event.agentKey] = nil
-        }
-        if ticket == nil {
-            promptExpiries[event.agentKey] = event.isPromptShown ? now + 3600 : nil
-            if event.name == "SessionEnd" { promptExpiries = promptExpiries.filter { !$0.key.hasPrefix(event.sessionId) } }
-        }
-    }
-
-    func nextExpiry(agents: [Agent], hooks: HookState, now: Double, retention: Double) -> Double? {
-        func output(_ time: Double) -> [Agent] {
-            hooks.apply(to: agents, now: time, finishedRetention: retention, project: { _ in "" }).sorted { $0.id < $1.id }
-        }
-        // HookState owns precedence and parent retention. Candidate times alone must never publish stale hooks.
-        let candidates = Set(promptExpiries.values)
-            .union(turnTimes.values.map { $0 + retention })
-            .union(agents.map { $0.lastAt + retention })
-            .union(hooks.pending.filter { $0.delivery == .notDelivered }.map { $0.at + 600 })
-        let current = output(now)
-        return candidates.filter { $0 > now }.sorted().first { output($0) != current }
-    }
 
     mutating func update(_ next: [Agent]) -> Bool {
         let next = next.sorted { $0.id < $1.id }

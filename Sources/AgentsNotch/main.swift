@@ -16,10 +16,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var room: RoomWallpaper?
     var saverFeed: RoomSaverFeed?
     private var roomSub: AnyCancellable?
+    private var privacySub: AnyCancellable?
     var widget: DesktopWidget?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--export-mobile-snapshot") {
+            guard args.count == 3, i == 1, args[2].hasPrefix("/") else { exit(64) }
+            let file = URL(fileURLWithPath: args[2])
+            Task {
+                do {
+                    try await MobilePublish.exportLocal(to: file, filter: store.settings.listFilter)
+                    exit(0)
+                } catch {
+                    FileHandle.standardError.write(Data("Unable to export a local snapshot.\n".utf8))
+                    exit(1)
+                }
+            }
+            return
+        }
         if let i = args.firstIndex(of: "--snapshot-honest-done"), i + 1 < args.count {
             exit(Snapshot.runHonestDone(into: args[i + 1]) ? 0 : 1)
         }
@@ -34,6 +49,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let i = args.firstIndex(of: "--snapshot-widget"), i + 1 < args.count {
             exit(Snapshot.runWidget(into: args[i + 1]) ? 0 : 1)
+        }
+        if let i = args.firstIndex(of: "--snapshot-desk"), i + 1 < args.count {
+            func option(_ flag: String) -> String? {
+                args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+            }
+            guard let theme = ThemeID(rawValue: option("--theme") ?? "terminal") else { exit(1) }
+            exit(Snapshot.runDesk(to: args[i + 1], theme: theme, scene: option("--desk-scene") ?? "request") ? 0 : 1)
         }
         if let i = args.firstIndex(of: "--snapshot-card"), i + 1 < args.count {
             let tab = args.firstIndex(of: "--card-tab").flatMap { $0 + 1 < args.count ? CardTab(rawValue: args[$0 + 1]) : nil }
@@ -73,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             store.start()
             store.desk.start(store)
+            MobileSharing.shared.attach(store)
         }
         store.forceCramped = args.contains("--cramped")
         if UpdateLaunchPolicy.shouldStart(arguments: args) {
@@ -83,15 +106,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.notch = notch
         widget = DesktopWidget(store: store)
         store.onNewAsk = { [weak self, weak notch] in
-            if AppSettings.shared.behavior.openOnRequest {
-                self?.deskWindow?.close()
+            // The recap badge shows new requests without interrupting an answer or clearing a search.
+            if !AppSettings.shared.presentationMode, AppSettings.shared.behavior.openOnRequest, self?.deskWindow?.isVisible != true {
                 self?.picker?.close()
                 notch?.showList()
             }
         }
         // A hotkey that cannot answer yet opens the list, so the request gets seen first.
         let answer: @MainActor (HookDecision) -> Void = { [weak self, weak notch] d in
-            guard let self, !self.store.hooks.pending.isEmpty else { return }
+            guard let self, !self.store.settings.presentationMode, !self.store.hooks.pending.isEmpty else { return }
+            // The search inspector has explicit controls. Never route a shortcut to a different FIFO ticket.
+            if self.deskWindow?.inspectingRequest == true { return }
             if self.deskWindow?.isVisible == true || self.picker?.isVisible == true {
                 self.deskWindow?.close()
                 self.picker?.close()
@@ -108,18 +133,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onPrompts = { [weak picker] in picker?.show() }
         let deskWindow = DeskWindow(store: store, notch: notch)
         self.deskWindow = deskWindow
-        notch.onDesk = { [weak deskWindow, weak picker] page in
+        notch.onReminder = { [weak deskWindow, weak picker] id in
             picker?.close()
-            deskWindow?.show(page)
+            deskWindow?.inspectReminder(id)
+        }
+        notch.onDesk = { [weak deskWindow, weak picker] page, awaySince in
+            picker?.close()
+            deskWindow?.show(page, awaySince: awaySince)
         }
         keys = HotKeys(allow: { answer(.allow) }, deny: { answer(.deny) }, list: { [weak notch, weak deskWindow] in
             deskWindow?.close()
             notch?.toggleList()
         }, vault: { [weak picker, weak deskWindow] in
+            guard !AppSettings.shared.presentationMode else { return }
             deskWindow?.close()
             picker?.toggle()
-        }, commands: { [weak notch, weak deskWindow] in
-            if deskWindow?.isVisible == true { deskWindow?.close() } else { notch?.openDesk(.search) }
+        }, commands: { [weak store, weak notch, weak deskWindow] in
+            guard deskWindow?.isVisible != true else { deskWindow?.close(); return }
+            guard let store, !store.settings.presentationMode else { notch?.toggleList(); return }
+            let since = store.desk.returnSince()
+            notch?.openDesk(since == nil ? .search : .recap, awaySince: since)
         })
         watcher = MenuWatcher(store: store) { [weak notch] in notch?.fullWingLeft }
         if args.contains("--open-list") { notch.showList() }
@@ -127,13 +160,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RoomProjects.shared.source = { [store] in store.shown.map(\.project) }
         let room = RoomWallpaper(store: store)
         self.room = room
-        roomSub = AppSettings.shared.$roomWallpaper.sink { on in on || args.contains("--room") ? room.start() : room.stop() }
         let saverFeed = RoomSaverFeed(store: store)
         self.saverFeed = saverFeed
-        saverFeed.start()
+        privacySub = store.settings.$presentationMode.removeDuplicates().sink { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                MobileSharing.shared.closeSettings()
+                self.deskWindow?.conceal()
+                self.picker?.close()
+                SettingsWindow.shared.conceal()
+                JumpToast.conceal()
+                self.room?.stop()
+                self.saverFeed?.stop()
+            } else {
+                self.saverFeed?.start()
+            }
+        }
+        roomSub = store.settings.$roomWallpaper.combineLatest(store.settings.$presentationMode)
+            .receive(on: RunLoop.main).sink { on, masked in
+                if !masked && (on || args.contains("--room")) { room.start() } else { room.stop() }
+            }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MobileSharing.shared.stop()
         PromptStore.shared.flush()
         saverFeed?.stop()
     }

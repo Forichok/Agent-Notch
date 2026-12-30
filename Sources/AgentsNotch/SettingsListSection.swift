@@ -9,6 +9,9 @@ struct SettingsListSection: View {
             Section {
                 SettingsChoice(title: SettingsText.sorting, value: $settings.rows.sort)
                 Toggle(SettingsText.groupProjects, isOn: $settings.rows.groupByProject).toggleStyle(.switch)
+                Toggle(isOn: $settings.showProcessLoad) {
+                    SettingsLabel(SettingsText.processLoad, hint: SettingsText.processLoadHint)
+                }.toggleStyle(.switch)
                 SettingsChoice(title: SettingsText.tree, hint: SettingsText.treeHelp, value: $settings.rows.subagentTree,
                                only: [.auto, .expanded, .collapsed, .hidden])
                 SettingsChoice(title: SettingsText.titleSource, value: $settings.rows.titleSource)

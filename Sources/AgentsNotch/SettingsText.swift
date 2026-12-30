@@ -80,6 +80,11 @@ enum SettingsText {
 
     // Список
     static var sorting: String { Loc.t("Agent order", "Порядок агентов") }
+    static var processLoad: String { Loc.t("CPU and RAM in the list", "CPU и память в списке") }
+    static var processLoadHint: String {
+        Loc.t("Updates every two seconds for visible rows. Rows with the same link number share one Codex process.",
+              "Замеры раз в две секунды для видимых строк. Одинаковый номер у цепочки означает общий процесс Codex.")
+    }
     static var groupProjects: String { Loc.t("Group by project", "Группировать по проектам") }
     static var tree: String { Loc.t("Subagents", "Субагенты") }
     static var treeHelp: String { Loc.t("Helpers the agent started on its own", "Помощники, которых агент запустил сам") }

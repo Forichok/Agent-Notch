@@ -30,9 +30,66 @@ struct DeskBanner: View {
     }
 }
 
+/// The tab badge and the recap must count the same things, including simultaneous requests.
+struct DeskAttention {
+    let requests: [DeskItem]
+    let other: [Agent]
+    var count: Int { requests.count + other.count }
+
+    @MainActor init(store: Store) {
+        let settings = store.settings
+        let live = PanelActivity.visible(store.deskProjects, hideChildren: settings.rows.subagentTree == .hidden)
+        requests = DeskItem.requests(store.hooks.pending, visible: live, settings: settings)
+        let owners = Set(requests.compactMap { $0.agent?.id })
+        other = live.filter { $0.state.needsAttention && !owners.contains($0.id) }
+            .sorted { ($0.state, -$0.lastAt) < ($1.state, -$1.lastAt) }
+    }
+}
+
+extension Store {
+    func editReviews(in agents: [Agent.ID: Agent]) -> [EditReview] {
+        guard !settings.presentationMode, settings.workAlerts, settings.rows.showFinished,
+              settings.cardBlockShown(.files), settings.cardBlockShown(.commands),
+              settings.cardBlockShown(.log) else { return [] }
+        func resolve(_ id: Agent.ID) -> Agent? {
+            guard let agent = agents[id] ?? desk.archivedResult(id, settings: settings), !agent.interrupted,
+                  settings.rows.subagentTree != .hidden || agent.parentId == nil else { return nil }
+            return agent
+        }
+        return desk.laterEdits.compactMap { edit in
+            guard let subject = resolve(edit.agentID), subject.state == .done,
+                  let editor = resolve(edit.editorID) else { return nil }
+            return EditReview(edit: edit, subject: subject, editor: editor,
+                              runner: edit.rerun.flatMap { resolve($0.agentID) })
+        }
+    }
+}
+
+/// Keep the latest result at the top, both across projects and inside each group.
+struct DeskGroup<Item>: Identifiable {
+    let id: String
+    var items: [Item]
+
+    static func grouped(_ rows: [Item], by key: KeyPath<Item, String>) -> [Self] {
+        var result: [Self] = []
+        var positions: [String: Int] = [:]
+        for row in rows {
+            let id = row[keyPath: key]
+            if let index = positions[id] { result[index].items.append(row) }
+            else {
+                positions[id] = result.count
+                result.append(Self(id: id, items: [row]))
+            }
+        }
+        return result
+    }
+}
+
 struct DeskReport: View {
     @ObservedObject var store: Store
     let page: DeskPage
+    let inspection: DeskInspection?
+    var awaySince: Date?
     let choose: (DeskItem.Route) -> Void
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
@@ -73,29 +130,48 @@ struct DeskReport: View {
     @ViewBuilder private var recap: some View {
         let live = visible
         let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let attention = live.filter(\.state.needsAttention).sorted { ($0.state, -$0.lastAt) < ($1.state, -$1.lastAt) }
-        let changes = desk.changes.compactMap { byID[$0.id] ?? desk.archivedResult($0.id, settings: settings) }
-        let activity = changes.filter { !$0.state.needsAttention }
-        let since = desk.reviewed.formatted(.dateTime.hour().minute())
+        let queue = DeskAttention(store: store)
+        let requests = queue.requests
+        let attention = queue.other
+        let start = max(awaySince ?? desk.reviewed, desk.reviewed)
+        let changes = desk.changes.filter { (desk.day.changed[$0.id] ?? .distantPast) > start }
+            .compactMap { byID[$0.id] ?? desk.archivedResult($0.id, settings: settings) }
+        let changedIDs = Set(changes.map(\.id))
+        let edits = store.editReviews(in: byID).filter { changedIDs.contains($0.subject.id) || $0.edit.editedAt > start.timeIntervalSince1970 }
+        let reviewedIDs = Set(edits.map(\.subject.id))
+        let activity = changes.filter { !$0.state.needsAttention && !reviewedIDs.contains($0.id) }
+        let since = start.formatted(.dateTime.hour().minute())
         HStack {
             heading(Loc.t("While you were away", "Пока вас не было"),
                     Loc.t("Changes since ", "Изменения с ") + since)
             Spacer()
-            if !changes.isEmpty {
+            if !changes.isEmpty || !edits.isEmpty {
                 Button { desk.markRead() } label: {
                     Label(Loc.t("Mark as read", "Просмотрено"), systemImage: "checkmark")
                 }.buttonStyle(Pill(primary: false))
             }
         }
-        if !attention.isEmpty {
-            section(Loc.t("Needs your attention", "Требуют внимания"), attention.count)
-            rows(attention)
+        if queue.count > 0 {
+            section(Loc.t("Needs your attention", "Требуют внимания"), queue.count)
+            if !requests.isEmpty {
+                LazyVStack(spacing: 1) {
+                    ForEach(requests) { item in
+                        if case let .request(ask, _) = item.route {
+                            DeskSearchLine(item: item, selected: inspection == .request(DeskRequestID(ask))) {
+                                choose(item.route)
+                            }
+                        }
+                    }
+                }.background(Ink.inset, in: RoundedRectangle(cornerRadius: min(theme.radius, 9)))
+            }
+            if !attention.isEmpty { rows(attention) }
         }
+        reviewRows(edits)
         if !activity.isEmpty {
             section(Loc.t("Status changes", "Сменили статус"), activity.count)
             rows(activity)
         }
-        if activity.isEmpty && attention.isEmpty {
+        if activity.isEmpty && queue.count == 0 && edits.isEmpty {
             DeskEmpty(icon: "checkmark.circle", title: Loc.t("You're caught up", "Вы в курсе событий"),
                       hint: Loc.t("New results, requests and errors will appear here.",
                                   "Здесь появятся новые результаты, запросы и ошибки."))
@@ -118,9 +194,10 @@ struct DeskReport: View {
                 .buttonStyle(Pill(primary: true))
         } else if desk.signalCount == 0 {
             DeskEmpty(icon: "waveform.path.ecg", title: Loc.t("No alerts right now", "Сейчас сигналов нет"),
-                      hint: Loc.t("We'll flag repeated failures, overlapping edits, long pauses and low context or usage limits.",
-                                  "Здесь появятся повторные ошибки, правки одного файла, долгие паузы и предупреждения о контексте и лимитах."))
+                      hint: Loc.t("Watch for edits after tests, repeated failures, long pauses and usage limits.",
+                                  "Здесь появятся правки после тестов, повторные ошибки, долгие паузы и предупреждения о лимитах."))
         } else {
+            reviewRows(store.editReviews(in: agents))
             ForEach(desk.signals) { signal in
                 let targets = signal.agentIDs.compactMap { agents[$0] }
                 if !targets.isEmpty {
@@ -132,7 +209,7 @@ struct DeskReport: View {
                                 .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Ink.secondary)
                                 .lineLimit(1).truncationMode(.middle).help(file)
                         }
-                        rows(targets)
+                        rows(targets, focus: signal.focus)
                     }
                 }
             }
@@ -154,10 +231,25 @@ struct DeskReport: View {
         }
     }
 
+    @ViewBuilder private func reviewRows(_ edits: [EditReview]) -> some View {
+        if !edits.isEmpty {
+            let groups = DeskGroup.grouped(edits, by: \.subject.id)
+            section(Loc.t("Edited after tests", "Правки после тестов"), groups.count)
+            ForEach(groups) { group in
+                EditTimeline(items: group.items, inspection: inspection, initiallyExpanded: hasFocus(in: group), choose: choose)
+            }
+        }
+    }
+
+    private func hasFocus(in group: DeskGroup<EditReview>) -> Bool {
+        guard case let .session(_, focus) = inspection, let evidence = focus?.evidence else { return false }
+        return group.items.dropFirst().contains { $0.edit.matchesOriginal(evidence) }
+    }
+
     @ViewBuilder private var day: some View {
         let record = desk.day
         let since = record.started.formatted(.dateTime.hour().minute())
-        let finished = record.finished.filter { $0.state == .done && !$0.interrupted }
+        let finished = record.finished
         let projects = record.projects
         HStack {
             heading(Loc.t("Today", "Сегодня"), Loc.t("On this Mac since ", "На этом Mac с ") + since)
@@ -175,8 +267,12 @@ struct DeskReport: View {
                        "День начнётся заново в полночь или при перезапуске. В GIF нет имён и переписки."))
                 .font(.system(size: 11.5)).foregroundStyle(Ink.secondary).fixedSize(horizontal: false, vertical: true)
             if !finished.isEmpty {
-                section(Loc.t("Latest results", "Последние результаты"), finished.count)
-                rows(finished)
+                ForEach(DeskGroup.grouped(finished, by: \.project)) { project in
+                    VStack(alignment: .leading, spacing: 7) {
+                        section(project.id.isEmpty ? Loc.t("No project", "Без проекта") : project.id, project.items.count)
+                        rows(project.items, historical: true)
+                    }
+                }
             } else {
                 let active = visible.filter { $0.state.isLive && $0.parentId == nil }
                 if !active.isEmpty {
@@ -195,13 +291,15 @@ struct DeskReport: View {
         }.frame(minWidth: 78, alignment: .trailing)
     }
 
-    private func rows(_ agents: [Agent]) -> some View {
+    private func rows(_ agents: [Agent], historical: Bool = false, focus: CardFocus? = nil) -> some View {
         LazyVStack(spacing: 1) {
             ForEach(agents) { agent in
-                let stamp = desk.day.changed[agent.id] ?? Date(timeIntervalSince1970: agent.lastAt)
-                DeskResult(agent: agent, summary: agent.state == .done && !agent.interrupted ? desk.summaries[agent.id] : nil,
-                           stamp: stamp) {
-                    choose(.session(agent))
+                let result = historical ? desk.day.latest[agent.id]?.completion : nil
+                let stamp = result?.at ?? desk.day.changed[agent.id] ?? Date(timeIntervalSince1970: agent.lastAt)
+                let resumed = historical && desk.day.changed[agent.id] != stamp
+                DeskResult(agent: agent, summary: desk.summary(for: agent, historical: historical), grouped: historical,
+                           stamp: stamp, resumed: resumed, selected: inspection == .session(agent.id, focus: focus)) {
+                    choose(.session(agent, focus: focus))
                 }
             }
         }.background(Ink.inset, in: RoundedRectangle(cornerRadius: min(theme.radius, 9)))
@@ -209,6 +307,14 @@ struct DeskReport: View {
 }
 
 private extension WorkSignal {
+    var focus: CardFocus? {
+        switch kind {
+        case .overlap: file.map(CardFocus.file)
+        case .repeated: .commands
+        case .context, .quiet: nil
+        }
+    }
+
     var headline: String {
         switch kind {
         case .overlap: Loc.t("Agents editing the same file in 10 min · \(amount)", "Один файл за 10 мин · агентов \(amount)")
@@ -230,14 +336,18 @@ private extension WorkSignal {
 private struct DeskResult: View {
     let agent: Agent
     let summary: String?
+    let grouped: Bool
     let stamp: Date
+    let resumed: Bool
+    let selected: Bool
     let open: () -> Void
     @State private var hovered = false
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.theme) private var theme
 
     private var status: (String, Ink) {
-        switch agent.state {
+        if resumed { return (Loc.t("Previous result", "Прошлый итог"), .secondary) }
+        return switch agent.state {
         case .working: (Loc.t("Working", "В работе"), .working)
         case .waiting: (Loc.t("Waiting", "Ждёт вас"), .waiting)
         case .done: agent.interrupted ? (Loc.t("Interrupted", "Прервано"), .secondary) : (Loc.t("Done", "Готово"), .accent)
@@ -252,8 +362,10 @@ private struct DeskResult: View {
                 ResolvedVendorMark(vendor: agent.vendor, state: agent.state, isLight: agent.isLight, size: 16).frame(width: 20)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).fontWeight(.medium).foregroundStyle(Ink.strong).lineLimit(1).truncationMode(.middle)
-                    Text([agent.project, context].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                        .font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1).truncationMode(.middle)
+                    let line = [grouped ? nil : agent.project, context].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  ")
+                    if !line.isEmpty {
+                        Text(line).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1).truncationMode(.middle)
+                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(status.0).foregroundStyle(status.1).font(.system(size: 11.5, weight: .semibold))
@@ -263,7 +375,9 @@ private struct DeskResult: View {
                 }
                 Image(systemName: "chevron.right").font(.system(size: 10)).foregroundStyle(Ink.dim)
             }.padding(.horizontal, 12).frame(height: 55).contentShape(Rectangle())
-                .background(hovered ? theme.color(.hover) : .clear, in: RoundedRectangle(cornerRadius: min(theme.radius, 9)))
+                .background(selected ? theme.color(.optionOn) : hovered ? theme.color(.hover) : .clear,
+                            in: RoundedRectangle(cornerRadius: min(theme.radius, 9)))
         }.buttonStyle(.plain).onHover { hovered = $0 }
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

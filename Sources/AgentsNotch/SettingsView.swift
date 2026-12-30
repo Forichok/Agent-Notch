@@ -3,27 +3,45 @@ import Combine
 import SwiftUI
 import NotchCore
 
+/// A menu bar app has no File menu to route the standard Close Window shortcut.
+final class SettingsHostWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, !event.isARepeat, event.characters?.lowercased() == "w",
+              event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+              attachedSheet == nil else { return super.performKeyEquivalent(with: event) }
+        performClose(nil)
+        return true
+    }
+}
+
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     static let shared = SettingsWindow()
     /// Opens a section in a window that may already be on screen.
     static let route = PassthroughSubject<SettingsSection, Never>()
     private var window: NSWindow?
+    private let activity = SurfaceActivity()
 
     func open(_ section: SettingsSection) {
+        guard !AppSettings.shared.presentationMode else { return }
         show()
         DispatchQueue.main.async { Self.route.send(section) }
     }
 
     @objc func show() {
+        guard !AppSettings.shared.presentationMode else { return }
         if window == nil {
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size),
+            let window = SettingsHostWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = SettingsText.title
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.contentView = NSHostingView(rootView: SettingsView().environmentObject(AppSettings.shared))
+            let content = ActiveSurface(activity: activity) { SettingsView().environmentObject(AppSettings.shared) }
+            let host = NSHostingView(rootView: content)
+            // The window sets its own minimum size. Animations need no new sizing constraints.
+            host.sizingOptions = []
+            window.contentView = host
             window.minSize = NSSize(width: 720, height: 560)
             window.isReleasedWhenClosed = false
             window.delegate = self
@@ -33,10 +51,28 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let wasVisible = window?.isVisible ?? false
         window?.makeKeyAndOrderFront(nil)
+        updateActivity()
         if !wasVisible { SoundPlayer.shared.play(.settingsOpened) }
     }
 
-    func windowWillClose(_ notification: Notification) { SoundPlayer.shared.play(.settingsClosed) }
+    func windowDidChangeOcclusionState(_ notification: Notification) { updateActivity() }
+
+    func conceal() {
+        window?.attachedSheet?.orderOut(nil)
+        window?.orderOut(nil)
+        activity.setActive(false)
+    }
+
+    private func updateActivity() {
+        guard let window else { return }
+        activity.setActive(window.isVisible && window.occlusionState.contains(.visible))
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        MobileSharing.shared.closeSettings()
+        activity.setActive(false)
+        SoundPlayer.shared.play(.settingsClosed)
+    }
 }
 
 /// System Settings layout with a sidebar and grouped forms.

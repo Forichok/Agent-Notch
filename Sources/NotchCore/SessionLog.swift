@@ -34,6 +34,9 @@ public struct SessionLog: Sendable {
 
     var customTitle: String?
     var prompt: String?
+    var isCodexDesktop = false
+    var desktopPrompt: String?
+    var codexTurnId: String?
     /// Latest user prompt or Codex turn, also used to order hooks and retained exec streams.
     var turnStartedAt: Double?
     var subTitle: String?
@@ -83,7 +86,11 @@ public struct SessionLog: Sendable {
                      cwd: cwd, chatId: resumable ? parentId ?? id : nil,
                      activity: state == .done ? nil : activity, logPath: path,
                      branch: branch, worktree: Self.worktreeName(cwd: cwd))
+        // The desktop list falls back to prompt text. Never reuse that fallback
+        // as a mobile task name. A branch label can still identify unnamed work.
+        agent.explicitTitle = namedTitle == branch ? namedTitle?.split(separator: "/").last.map(String.init) : namedTitle
         agent.lastAt = lastAt
+        agent.inferredFromSilence = state == .working && live?.alive != true && now - lastAt >= Self.longTool
         agent.turnActivityAt = turnActivityAt
         agent.promptAt = turnStartedAt
         agent.turnEnded = turnEnded || (parentId == nil && live?.status == "idle")
@@ -122,13 +129,20 @@ public struct SessionLog: Sendable {
         return nil
     }
 
-    var title: String {
+    private var namedTitle: String? {
         if let subTitle, !subTitle.isEmpty { return subTitle }
         if let customTitle, !customTitle.isEmpty { return customTitle }
         if let name = live?.name, !name.isEmpty { return name }
         if let branch, !["dev", "main", "master", "HEAD", ""].contains(branch) { return branch }
-        if let prompt { return prompt }
-        return branch ?? String(id.prefix(8))
+        return nil
+    }
+
+    var needsDesktopTitle: Bool {
+        isCodexDesktop && desktopPrompt == nil && !hidden && parentId == nil && namedTitle == nil
+    }
+
+    var title: String {
+        namedTitle ?? desktopPrompt ?? prompt ?? branch ?? String(id.prefix(8))
     }
 
     mutating func touch(_ at: Double?) {

@@ -1,6 +1,19 @@
 import SwiftUI
 import NotchCore
 
+enum CardFocus: Hashable {
+    case commands, file(String), test(LaterEdit), rerun(LaterEdit)
+
+    var tab: CardTab { path == nil ? .log : .files }
+    var path: String? { if case let .file(path) = self { return path }; return nil }
+    var evidence: LaterEdit? {
+        switch self {
+        case .test(let edit), .rerun(let edit): edit
+        default: nil
+        }
+    }
+}
+
 struct CardView: View {
     let agent: Agent
     let detail: AgentDetail?
@@ -11,6 +24,13 @@ struct CardView: View {
     var onOpen: () -> Void = {}
     /// The desktop widget's card wears the widget's style; every other card follows the app theme.
     var style: Theme?
+    var embedded = false
+    let focusedFile: String?
+    let focusedTest: LaterEdit?
+    let focusedRerun: LaterEdit?
+    var requestsOnly: Binding<Bool>?
+    var resources: SessionResourceLine?
+    let review: LaterEdit?
     var children: [Agent]
     var onHeight: (CGFloat) -> Void
     @State private var tab: CardTab?
@@ -19,12 +39,21 @@ struct CardView: View {
     @EnvironmentObject private var settings: AppSettings
 
     init(agent: Agent, detail: AgentDetail?, loading: Bool = false, blocks: [CardBlock] = CardBlock.allCases,
-         context: ContextUsage? = nil, cost: SessionCost? = nil, tab: CardTab? = nil, style: Theme? = nil,
-         children: [Agent] = [], onHeight: @escaping (CGFloat) -> Void = { _ in },
+         context: ContextUsage? = nil, cost: SessionCost? = nil, tab: CardTab? = nil, style: Theme? = nil, embedded: Bool = false,
+         focusedFile: String? = nil, focusedTest: LaterEdit? = nil, focusedRerun: LaterEdit? = nil,
+         review: LaterEdit? = nil, requestsOnly: Binding<Bool>? = nil,
+         resources: SessionResourceLine? = nil, children: [Agent] = [],
+         onHeight: @escaping (CGFloat) -> Void = { _ in },
          onOpen: @escaping () -> Void = {}) {
         self.agent = agent; self.detail = detail; self.loading = loading; self.blocks = blocks
         self.context = context; self.cost = cost; self.style = style; self.onOpen = onOpen
-        self.children = children; self.onHeight = onHeight
+        self.children = children; self.onHeight = onHeight; self.embedded = embedded
+        self.focusedFile = focusedFile
+        self.focusedTest = focusedTest
+        self.focusedRerun = focusedRerun
+        self.requestsOnly = requestsOnly
+        self.resources = resources
+        self.review = review
         _tab = State(initialValue: tab)
     }
 
@@ -43,12 +72,15 @@ struct CardView: View {
                 Group {
                     if visibleTab == nil {
                         CardOverview(agent: agent, detail: detail, blocks: blocks, children: children, brief: brief, loading: loading,
-                                     showTab: selectTab)
+                                     review: review, showTab: selectTab)
                     } else if loading {
                         CardNotice(icon: "clock", text: Loc.t("Reading the log…", "Читаем журнал…"))
                     } else if let detail, let visibleTab {
+                        let rerun = visibleTab == .log && focusedRerun?.isRerunSuperseded(in: detail, cwd: agent.cwd) != true
+                            ? focusedRerun : nil
                         CardTabBody(detail: detail, tab: visibleTab, blocks: blocks, cwd: agent.cwd,
-                                    isSubagent: agent.parentId != nil, showTab: selectTab)
+                                    isSubagent: agent.parentId != nil, focusedFile: focusedFile,
+                                    focusedTest: focusedTest, focusedRerun: rerun, showTab: selectTab)
                     } else {
                         CardNotice(icon: "doc.badge.clock", text: Loc.t("The log is not available yet", "Журнал пока недоступен"))
                     }
@@ -63,9 +95,9 @@ struct CardView: View {
             .background(CardHeight())
         }
         .onPreferenceChange(CardHeightKey.self) { height in onHeight(height + 1) }
-        .frame(width: 340)
+        .frame(width: embedded ? nil : 340)
         .frame(maxHeight: .infinity, alignment: .top)
-        .themeSurface(theme)
+        .modifier(CardSurface(embedded: embedded, theme: theme))
         .themed(theme)
         .font(.system(size: 12.5, design: theme.design))
         .foregroundStyle(Ink.text)
@@ -122,6 +154,21 @@ struct CardView: View {
                 Rectangle().fill(Ink.rule).frame(width: 1, height: 10)
                 Text(CardState.label(agent)).fontWeight(.semibold).foregroundStyle(CardState.ink(agent))
                 Spacer(minLength: 2)
+                if let requestsOnly {
+                    let active = requestsOnly.wrappedValue
+                    let label = active
+                        ? Loc.t("Restore all sounds for this session", "Вернуть все звуки этой сессии")
+                        : Loc.t("Only sound for questions and approvals until this session ends",
+                                "До конца сессии озвучивать только вопросы и запросы разрешения")
+                    Button { requestsOnly.wrappedValue.toggle() } label: {
+                        Image(systemName: active ? "bell.slash.fill" : "bell")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(active ? Ink.waiting : Ink.secondary)
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help(label).accessibilityLabel(label)
+                    .accessibilityValue(active ? Loc.t("Requests only", "Только запросы") : Loc.t("All sounds", "Все звуки"))
+                }
                 Button(action: onOpen) {
                     HStack(spacing: 4) {
                         Text(Loc.t("Open", "Открыть"))
@@ -157,7 +204,7 @@ struct CardView: View {
         let amount = showUsage ? CardFormat.cost(cost) : nil
         let start = showModel ? (detail?.meta.startedAt ?? (agent.startedAt > 0 ? agent.startedAt : nil)) : nil
         let modelRow = (showModel && (model != nil || effort != nil)) || start != nil || amount != nil
-        if modelRow || (showUsage && context != nil) {
+        if modelRow || (showUsage && (context != nil || resources != nil)) {
             Rectangle().fill(Ink.rule).frame(height: 1)
         }
         if modelRow {
@@ -211,6 +258,7 @@ struct CardView: View {
             .font(.system(size: 10.5)).foregroundStyle(Ink.secondary)
             .help(Loc.t("\(context.usedTokens) of \(context.windowTokens) tokens", "\(context.usedTokens) из \(context.windowTokens) токенов"))
         }
+        if showUsage, let resources { resources }
     }
 }
 
@@ -238,22 +286,90 @@ struct CardNotice: View {
     }
 }
 
+private struct CardSurface: ViewModifier {
+    let embedded: Bool
+    let theme: Theme
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if embedded { content } else { content.themeSurface(theme) }
+    }
+}
+
 struct LiveCardView: View {
     @ObservedObject var model: CardDetailModel
+    @ObservedObject var store: Store
     @ObservedObject var settings: AppSettings
     var widget = false
+    var embedded = false
+    var focus: CardFocus?
+    var style: Theme?
     var onHeight: (CGFloat) -> Void = { _ in }
     let onOpen: (Agent) -> Void
+    @Environment(\.themeSnapshot) private var snapshot
+    @State private var reading: ProcessReading?
+    @State private var retry = 0
+    @State private var sampling = false
+
+    private struct Sample: Equatable {
+        let source: ProcessReading.Source?
+        let retry: Int
+    }
 
     var body: some View {
-        if let agent = model.agent {
+        if let agent = model.agent, !settings.presentationMode {
+            let reviews = evidence(for: agent)
+            let source = ProcessReading.Source(agent, enabled: !snapshot && settings.cardBlockShown(.contextCost))
             CardView(agent: agent, detail: model.detail, loading: model.loading,
                      blocks: DisplayOrder.visible(settings.cardBlocks), context: model.context, cost: model.cost,
-                     style: widget ? settings.widgetTheme : nil,
+                     tab: focus?.tab, style: style ?? (widget ? settings.widgetTheme : nil), embedded: embedded, focusedFile: focus?.path,
+                     focusedTest: reviews.test, focusedRerun: reviews.rerun, review: reviews.overview,
+                     requestsOnly: agent.state.isLive && settings.sounds ? Binding(
+                        get: { store.requestsOnlySessions.contains(agent.id) },
+                        set: { store.setRequestsOnly($0, for: agent.id) }) : nil,
+                     resources: resourceLine(for: source),
                      children: settings.rows.subagentTree == .hidden ? [] : model.children.filter { settings.rows.showFinished || $0.state.isLive },
                      onHeight: onHeight, onOpen: { onOpen(agent) })
                 .id(agent.id)
                 .environmentObject(settings)
+                .task(id: Sample(source: source, retry: retry)) {
+                    if reading?.source != source { reading = nil }
+                    guard let source else { sampling = false; return }
+                    sampling = true
+                    if reading == nil {
+                        // Arrow navigation often passes many sessions before settling on one.
+                        do { try await Task.sleep(for: .milliseconds(520)) } catch { return }
+                    }
+                    let value = await SessionResources.sample(for: agent)
+                    guard !Task.isCancelled else { return }
+                    reading = value.map { ProcessReading(source: source, time: Date(), sample: $0) }
+                    sampling = false
+                }
+                .onChange(of: agent, initial: true) { _, agent in
+                    if agent.state == .waiting { store.markWaitingSessionSeen(agent.id) }
+                }
+        }
+    }
+
+    private func resourceLine(for source: ProcessReading.Source?) -> SessionResourceLine? {
+        guard let reading, reading.source == source else { return nil }
+        return SessionResourceLine(reading: reading, updating: sampling) { retry &+= 1 }
+    }
+
+    private func evidence(for agent: Agent) -> (overview: LaterEdit?, test: LaterEdit?, rerun: LaterEdit?) {
+        guard !agent.interrupted, !store.desk.laterEdits.isEmpty,
+              agent.state == .done || focus?.evidence != nil else { return (nil, nil, nil) }
+        let visible = PanelActivity.visible(store.deskProjects, hideChildren: settings.rows.subagentTree == .hidden)
+        let reviews = store.editReviews(in: Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+        let overview = reviews.first { $0.subject.id == agent.id }?.edit
+        guard let requested = focus?.evidence,
+              let current = reviews.first(where: { $0.edit.matchesOriginal(requested) }) else { return (overview, nil, nil) }
+        switch focus {
+        case .test where current.subject.id == agent.id:
+            return (overview, current.edit, nil)
+        case .rerun where current.runner?.id == agent.id && current.edit.rerun == requested.rerun
+                && current.edit.editedAt == requested.editedAt:
+            return (overview, nil, current.edit)
+        default: return (overview, nil, nil)
         }
     }
 }

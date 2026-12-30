@@ -40,7 +40,8 @@ final class CardPanel {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         model.readsUsage = { settings.cardBlockShown(.contextCost) }
-        panel.contentView = NSHostingView(rootView: LiveCardView(model: model, settings: settings, widget: !movesList, onHeight: { [weak self] height in
+        panel.contentView = NSHostingView(rootView: LiveCardView(model: model, store: store, settings: settings,
+                                                                 widget: !movesList, onHeight: { [weak self] height in
             guard let self, height > 0 else { return }
             let next = min(480, ceil(height))
             guard next != self.contentHeight else { return }
@@ -64,7 +65,7 @@ final class CardPanel {
 
     /// A select can land a tick before the list is on screen (the toast opens both): look once more before closing.
     private func apply(_ id: Agent.ID?, retry: Bool) {
-        guard let store, let list else { close(); return }
+        guard let store, let list, !store.settings.presentationMode else { close(); return }
         let agents = store.shown
         guard let id, let agent = agents.first(where: { $0.id == id }) ?? store.desk.archivedResult(id, settings: store.settings) else { close(); return }
         guard list.isVisible else {

@@ -17,6 +17,14 @@ public struct HookEvent: Sendable, Equatable {
     public var full: String?
     public var notificationType: String?
     public var message: String?
+    /// Source fragments belong to the pending request, never to the session archive or decision log.
+    public private(set) var proposedChange: ProposedChange?
+    /// An over-budget Write can still identify its target. Display strings may be clipped.
+    private var unpreviewedFile: String?
+    var editTargets: [String] {
+        if let unpreviewedFile { return [unpreviewedFile] }
+        return proposedChange?.filePaths ?? []
+    }
     /// AskUserQuestion: the questions with their options.
     public var questions: [Question] = []
     /// ExitPlanMode: the plan text.
@@ -70,14 +78,36 @@ public struct HookEvent: Sendable, Equatable {
         let tool = p["tool_name"] as? String
         let input = p["tool_input"]
         let interactive = tool == "AskUserQuestion" || tool == "ExitPlanMode"
+        let isPatch = vendor == .codex && tool == "apply_patch"
+        let isFile = vendor != .codex && ["Edit", "MultiEdit", "Write"].contains(tool ?? "")
+        let change = (isPatch || name == "PermissionRequest") ? tool.flatMap {
+            ProposedChange.parse(vendor: vendor, tool: $0, input: input)
+        } : nil
+        // Codex puts source in command. Keep it out of activity, search and audit metadata,
+        // including PostToolUse and requests too large to parse.
+        let detail: String?
+        let full: String?
+        if isPatch {
+            let paths = change?.filePaths.joined(separator: ", ").nilIfEmpty
+            detail = paths.flatMap { LogText.clip($0, 120) }
+            full = paths.map { String($0.prefix(4000)) }
+        } else {
+            let metadata: Any? = isFile ? ProposedChange.displayPath(input).map { ["file_path": $0] } : input
+            detail = tool.flatMap { ToolText.detail($0, metadata) }
+            full = ToolText.full(metadata)
+        }
         self.init(vendor: vendor, name: name, sessionId: session, agentId: p["agent_id"] as? String, cwd: p["cwd"] as? String,
-                  tool: tool, toolUseID: Self.toolIdentity(vendor: vendor, payload: p), detail: tool.flatMap { ToolText.detail($0, input) }, full: ToolText.full(input),
-                  notificationType: p["notification_type"] as? String, message: p["message"] as? String,
+                  tool: tool, toolUseID: Self.toolIdentity(vendor: vendor, payload: p), detail: detail, full: full,
+                  notificationType: p["notification_type"] as? String, message: change == nil ? p["message"] as? String : nil,
                   questions: tool == "AskUserQuestion" ? Question.parse(input) : [],
                   plan: tool == "ExitPlanMode" ? (input as? Rec)?["plan"] as? String : nil,
                   toolInput: interactive ? (input as? Rec).flatMap(HookDecision.json) : nil)
         if vendor == .codex, name == "PermissionRequest" {
             isAutomaticReview = CodexApprovalContext.isAutomatic(payload: p)
+        }
+        if isPermission, !isAutomaticReview {
+            proposedChange = change
+            if isFile, case .incomplete = change { unpreviewedFile = ProposedChange.displayPath(input) }
         }
         if vendor == .claude { occurredAt = ClaudeHookContext.time(payload: p) }
     }
@@ -95,6 +125,7 @@ public struct HookEvent: Sendable, Equatable {
 
     /// Commands that are hard to undo. Checked on the whole command, not the shown line.
     public var isRisky: Bool {
+        if let proposedChange { return proposedChange.removesContent }
         guard !isQuestion, !isPlan, let d = (full ?? detail)?.lowercased() else { return false }
         return RiskyCommand.contains(d)
     }
@@ -105,8 +136,21 @@ public struct HookEvent: Sendable, Equatable {
         return full.contains("\n") || full.count > 120
     }
 
-    /// Only a click may allow it: risky, too long to read at a glance, or nothing to read at all. Hotkeys never allow these.
-    public var needsClick: Bool { isQuestion || isPlan || isRisky || isLong || full == nil }
+    /// A file path alone doesn't describe the edit. Review its contents before explicitly allowing it.
+    public var needsClick: Bool { isQuestion || isPlan || proposedChange != nil || isRisky || isLong || full == nil }
+
+    /// Keep Deny and hand-back available when the actual edit cannot be inspected.
+    public var canAllowFromNotch: Bool {
+        if case .incomplete = proposedChange { return false }
+        return true
+    }
+
+    public var withoutPreview: Self {
+        var metadata = self
+        metadata.proposedChange = nil
+        metadata.unpreviewedFile = nil
+        return metadata
+    }
 }
 
 public enum HookDecision: Equatable, Sendable {

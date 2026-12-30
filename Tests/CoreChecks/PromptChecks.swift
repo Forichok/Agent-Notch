@@ -171,7 +171,7 @@ struct PromptChecks {
             for _ in 0..<(spaces / block.count) { try file.write(contentsOf: block) }
             try file.write(contentsOf: block.prefix(spaces % block.count))
             try file.write(contentsOf: Data([10]))
-            try file.write(contentsOf: JSONSerialization.data(withJSONObject: tail))
+            try file.write(contentsOf: JSONSerialization.data(withJSONObject: tail) + Data([10]))
             let d = try XCTUnwrap(DetailReader.read(path: path, vendor: .claude))
             XCTAssertTrue(d.promptsLimited)
             XCTAssertEqual(d.prompts.map(\.text), ["cut", "tail"])

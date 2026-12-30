@@ -14,22 +14,20 @@ extension AppActions {
 
 struct ToastView: View {
     let notice: FinishNotice
-    var count = 1
     let onOpen: () -> Void
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                ResolvedVendorMark(vendor: notice.agent.vendor, state: .done, isLight: notice.agent.isLight,
-                                   size: settings.appearance.markSize.points, icon: settings.islandIcon(notice.agent.vendor))
+                if notice.count > 1 {
+                    Image(systemName: "square.stack.3d.up").foregroundStyle(Ink.working)
+                } else {
+                    ResolvedVendorMark(vendor: notice.agent.vendor, state: .done, isLight: notice.agent.isLight,
+                                       size: settings.appearance.markSize.points, icon: settings.islandIcon(notice.agent.vendor))
+                }
                 Text(notice.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.strong).lineLimit(1)
                 Spacer(minLength: 4)
-                if count > 1 {
-                    Text(Loc.t("+\(count - 1) more", "Ещё \(count - 1)"))
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Ink.secondary).fixedSize()
-                }
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 15)).foregroundStyle(Ink.working)
             }
@@ -58,6 +56,7 @@ private struct ToastSurface: ViewModifier {
 final class JumpToast {
     private static weak var current: NSPanel?
     static var isShowing: Bool { current?.isVisible == true }
+    static func conceal() { current?.orderOut(nil); current?.contentView = nil }
     private let panel: NSPanel = {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)

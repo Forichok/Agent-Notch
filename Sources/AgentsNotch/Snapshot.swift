@@ -139,6 +139,10 @@ enum Snapshot {
         settings.setRowPart(.cost, shown: true)
         let store = Store(settings: settings)
         await withCheckedContinuation { done in store.poll { done.resume() } }
+        let liveRows = PanelActivity.visible(store.projects, hideChildren: settings.rows.subagentTree == .hidden)
+        let samples = await SessionResources.sample(for: liveRows)
+        store.listResources.update(from: liveRows, visible: liveRows, batch: samples)
+        print("Resource readings", samples.count, "distinct processes", Set(samples.values.map(\.process)).count)
         var costs: [String: SessionCost] = [:]
         for agent in store.agents {
             if let path = agent.logPath, let cost = SessionSpend.shared.read(path: path, vendor: agent.vendor) { costs[agent.id] = cost }
@@ -157,6 +161,10 @@ enum Snapshot {
         let libraryDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("notch-snapshot-library-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: libraryDirectory) }
         let settings = AppSettings(defaults: defaults, soundLibraryDirectory: libraryDirectory)
+        if ProcessInfo.processInfo.environment["AN_MOBILE_SHOT"] == "1" {
+            return host(MobileConfiguration(model: .settingsPreview(), preview: true).environment(\.colorScheme, .light),
+                        size: NSSize(width: 496, height: 502), to: URL(fileURLWithPath: path))
+        }
         if ProcessInfo.processInfo.environment["AN_CONNECTION_SHOT"] == "1" {
             // Use a private, short path for the Unix socket. Never inherit vendor directories from the shell.
             var template = Array("/tmp/nc-XXXXXX".utf8CString)
@@ -383,7 +391,7 @@ enum Snapshot {
 
     /// Forms, lists and scroll views are AppKit views that ImageRenderer cannot draw, so this snapshot goes through a real window.
     /// Without a size the scene keeps its own fitting size.
-    private static func host<V: View>(_ scene: V, size: NSSize? = nil, to url: URL) -> Bool {
+    static func host<V: View>(_ scene: V, size: NSSize? = nil, to url: URL, settle: TimeInterval = 0.5) -> Bool {
         let view: NSView
         if let size { view = NSHostingView(rootView: scene.frame(width: size.width, height: size.height)) }
         else { view = NSHostingView(rootView: scene) }
@@ -400,7 +408,7 @@ enum Snapshot {
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        RunLoop.current.run(until: Date().addingTimeInterval(settle))
         // Scrollable widget rows publish their height after the first layout pass.
         if size == nil, view.fittingSize != view.bounds.size {
             window.setContentSize(view.fittingSize)

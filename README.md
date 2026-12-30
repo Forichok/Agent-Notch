@@ -2,7 +2,7 @@
 
 <a href="https://forichok.github.io/Agent-Notch/#demo"><img src="site/media/preview.png" width="900" alt="Try Agent Notch. Claude Code, Codex and GLM in ZCode share the MacBook notch above a pixel harbor."></a>
 
-**[Try the demo](https://forichok.github.io/Agent-Notch/#demo) · [Download for Mac](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) · [Explore 23 themes](https://forichok.github.io/Agent-Notch/#themes) · [Русский](README.ru.md)**
+**[Try the demo](https://forichok.github.io/Agent-Notch/#demo) · [Download for Mac](https://github.com/Forichok/Agent-Notch/releases/download/v0.9.0/AgentNotch-0.9.0.dmg) · [Explore 23 themes](https://forichok.github.io/Agent-Notch/#themes) · [Русский](README.ru.md)**
 
 [![Release](https://img.shields.io/github/v/release/Forichok/Agent-Notch?style=flat-square&color=orange)](https://github.com/Forichok/Agent-Notch/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Forichok/Agent-Notch/total?style=flat-square&color=blue)](https://github.com/Forichok/Agent-Notch/releases)
@@ -25,7 +25,9 @@ Requires macOS 14 or later on Apple silicon. [First launch and permissions](#ins
 
 Give an agent a task. A mark appears beside the notch. Hover to see the latest activity or click to open the list. A yellow dot means the agent is waiting. Press <kbd>⌃⌥K</kbd> and search for `waiting for me` to jump straight to those sessions.
 
-Agent Notch reads local session logs and the ZCode session database. Your prompts and code stay on your Mac. The app contacts GitHub when you check for updates.
+Agent Notch reads local session logs and the ZCode session database. If you share a snapshot with a paired device, it includes project names and short task titles. It leaves out files, commands and chat history. The app contacts GitHub when you check for updates.
+
+**iPhone and iPad preview.** The [companion app and widgets](Mobile/README.md) are available as a personal Xcode build from this checkout. See the longest wait first, tap a row to open the right agent, and check what changed since your last visit. Sharing stays off until you enable it on the Mac. The widgets can also show a one-time snapshot without a network connection.
 
 If Agent Notch saves you a trip back to the terminal, a star on GitHub helps other developers find it.
 
@@ -72,6 +74,47 @@ Daily history stays in memory from launch until midnight or quit. The completion
 [<img src="site/media/day.gif" width="648" alt="A sample day in the harbor, from the first morning task to the last evening lights">](https://forichok.github.io/Agent-Notch/#replay)
 
 [Scrub through the day in your browser](https://forichok.github.io/Agent-Notch/#replay). Hover over a house in the app to see inside. Click it to focus the list on that project. Open a session for an overview of the task, plan, helpers and results as they become available.
+
+### Two agents want to edit the same file
+
+Claude and Codex both want to change `OfflineStore.swift`. Press **⌃⌥K**, type the filename and open either request with Return. Click **Compare** to see both proposals. The line below them tells you who will get your answer.
+
+<img src="assets/screens/desk.png" width="900" alt="Claude and Codex propose different replacements for the same line in Atlas. Claude will receive the answer.">
+
+- Each request has its own row. The oldest request comes first across projects. Click **Waiting for me** to keep your search terms and filter the list. **High risk** opens the oldest matching high-risk request.
+- Compare overlapping proposals to enable **Allow** for the selected request. If another agent joins the queue for that file, review the new set. The card also names an agent who wrote to the file in the last ten minutes.
+- To split the work, choose **Deny with a note… → Split the work**. Edit the draft, check the recipient and click **Send denial**. Esc discards the draft. The receipt shows who got the answer. If the request closed elsewhere, the card says so.
+- Use the arrow keys to review adjacent requests. Esc from a card returns to the same results. The card fills the window on smaller screens.
+
+`Edit` and `MultiEdit` show the text before and after each replacement. `Write` shows the proposed file contents. `apply_patch` highlights additions and deletions. The preview gets its text from the request. Agent Notch checks file and link metadata to match paths. It keeps preview code and your note out of the decision log.
+
+File changes require a click to allow. If the full proposal is unavailable, choose **In agent window** to review it there or deny the request.
+
+### What changed after the test passed?
+
+Codex tested offline routes at 14:02. Claude edited `OfflineStore.swift` at 14:06. A second Codex session finished the same test at 14:07. Seconds later, Claude changed `TileCache.swift`. Which file still needs a check?
+
+<img src="assets/screens/recheck.png" width="900" alt="The same command passed after the edit to OfflineStore.swift. TileCache.swift has no matching rerun yet. The log shows the command and a question about coverage.">
+
+Open **Alerts → Edited after tests** and expand the file count. Click a test to inspect the command or an edit to open the file in the author's card. Copy a recheck prompt from the log and send it to the agent of your choice. Command arguments stay out of the prompt.
+
+**Rerun passed** requires a confirmed start after the edit, the same command and working directory, and a successful result. Agent Notch uses the available records from visible sessions. A pass alone can't prove that the test covered the file, so the alert stays visible.
+
+### Working with many agents
+
+- After 30 minutes away from the Mac, **⌃⌥K** opens **Catch up** if anything changed while you were away. Otherwise you get Search. **My day** groups completed tasks by project. Pinned and recent sessions remain searchable for as long as the day's history is in memory.
+- Use the bell on a card to hear only questions and approvals until that session ends. Completions that arrive together share a notification. An unseen request gets one quiet reminder after a minute for a 100-second request, or five minutes for a prompt in the agent's own window.
+- Before sharing your screen, click the crossed-out eye in the **⌃⌥K** window. The notch, list and widget show only states and counts. Replies are disabled. Screen privacy stays on across restarts until you click **Show details**. It only affects Agent Notch.
+
+### CPU and memory on your Mac
+
+<img src="assets/readme/process-load.gif" width="820" alt="Calendar sync and Tile cache have matching CPU charts and a 1 next to the link icon in both the list (left) and the desktop widget (right).">
+
+**How much memory are those two agents using?** In the first frame, Calendar sync and Tile cache each show 1.34 GB of RAM. Both rows have a **1** next to the link icon. They share a Codex process, so the total for the pair is 1.34 GB.
+
+- **CPU and RAM** appear on the right of active Claude and Codex rows. Each chart shows the last ten CPU samples. One fully busy core reads 100%. RAM is the process’s resident memory (RSS). “No reading” means Agent Notch couldn’t verify the process.
+- Visible rows update every two seconds. The chip button next to Keep awake hides the column and stops list sampling. Click the figures at the bottom of a session card for a separate reading.
+- To follow the same readings on your Mac desktop, right-click the widget and choose **CPU and RAM**. Readings appear below agent names. Click a chart to open the card. Monitoring in the widget is off by default.
 
 ## Prompts and skills on a hotkey
 
@@ -150,7 +193,7 @@ Use Homebrew on an Apple silicon Mac running macOS 14 or later.
 brew install --cask forichok/tap/agent-notch
 ```
 
-Or [download the DMG for v0.8.0](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/AgentNotch-0.8.0.dmg) and drag Agent Notch to Applications. This build isn’t notarized by Apple. If macOS blocks the first launch, verify the [release checksum](https://github.com/Forichok/Agent-Notch/releases/download/v0.8.0/SHA256SUMS.txt) and open **System Settings → Privacy & Security → Open Anyway**.
+Or [download the DMG for v0.9.0](https://github.com/Forichok/Agent-Notch/releases/download/v0.9.0/AgentNotch-0.9.0.dmg) and drag Agent Notch to Applications. This build isn’t notarized by Apple. If macOS blocks the first launch, verify the [release checksum](https://github.com/Forichok/Agent-Notch/releases/download/v0.9.0/SHA256SUMS.txt) and open **System Settings → Privacy & Security → Open Anyway**.
 
 1. Launch Agent Notch and open a session in Claude Code, Codex or ZCode. Click the notch or menu bar icon to see its status.
 2. To answer requests from the notch, open **Settings → Connection** and click **Connect** for each client you use. Monitoring alone needs no hooks.

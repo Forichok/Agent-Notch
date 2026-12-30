@@ -28,40 +28,48 @@ struct ActiveSurface<Content: View>: View {
     }
 }
 
-/// A paused schedule supplies one frame; its content keeps the same view identity.
-/// Ticks fall on whole multiples of the interval, so every mark on a surface redraws in the same frame
-/// instead of each one waking the window on its own phase.
-struct SurfaceSchedule: TimelineSchedule {
+/// Marks on one cadence share a wall-clock boundary. A late wake skips missed frames.
+struct SurfaceSchedule: Equatable {
     let interval: TimeInterval
     let active: Bool
 
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
-        if active {
-            let step = interval
-            let state: (first: Date?, tick: Double) = (startDate, (startDate.timeIntervalSinceReferenceDate / step).rounded(.down))
-            return AnySequence(sequence(state: state) { s -> Date? in
-                if let first = s.first { s.first = nil; return first }
-                s.tick += 1
-                return Date(timeIntervalSinceReferenceDate: s.tick * step)
-            })
-        }
-        return AnySequence([startDate])
+    func next(after date: Date) -> Date? {
+        guard active, interval > 0 else { return nil }
+        let seconds = date.timeIntervalSinceReferenceDate
+        let tick = (seconds / interval).rounded(.down) + 1
+        // At a fractional boundary, rounding can put the candidate back on the same instant.
+        let next = tick * interval
+        return Date(timeIntervalSinceReferenceDate: next > seconds ? next : (tick + 1) * interval)
     }
 }
 
+/// Keep view state mounted while paused. A sleeping task lets AppKit idle between
+/// sparse frames even on a hidden window with no display refreshes.
 struct SurfaceTimeline<Content: View>: View {
-    let interval: TimeInterval
-    let content: (Date) -> Content
+    private let interval: TimeInterval
+    private let enabled: Bool
+    private let content: (Date) -> Content
     @Environment(\.surfaceActive) private var active
+    @State private var date = Date()
 
-    init(every interval: TimeInterval, @ViewBuilder content: @escaping (Date) -> Content) {
+    init(every interval: TimeInterval, active: Bool = true, @ViewBuilder content: @escaping (Date) -> Content) {
         self.interval = interval
+        self.enabled = active
         self.content = content
     }
 
     var body: some View {
-        TimelineView(SurfaceSchedule(interval: interval, active: active)) { context in
-            content(context.date)
+        let schedule = SurfaceSchedule(interval: interval, active: active && enabled)
+        // A countdown starts out empty. Its task needs a host even before the label appears.
+        ZStack { content(date) }.task(id: schedule) {
+            var now = Date()
+            while !Task.isCancelled, let next = schedule.next(after: now) {
+                date = now
+                do {
+                    try await Task.sleep(for: .seconds(next.timeIntervalSince(now)), tolerance: .milliseconds(3))
+                } catch { return }
+                now = Date()
+            }
         }
     }
 }

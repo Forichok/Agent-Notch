@@ -35,6 +35,7 @@ struct GLMChecks {
         let working = try XCTUnwrap(a["s-working"])
         XCTAssertEqual(working.state, .working)
         XCTAssertEqual(working.title, "Add GLM support")
+        XCTAssertEqual(working.explicitTitle, "Add GLM support")
         XCTAssertEqual(working.model, "GLM-5.4")
         XCTAssertEqual(working.shortModel, "glm")
         XCTAssertFalse(working.isLight)
@@ -54,6 +55,7 @@ struct GLMChecks {
         XCTAssertEqual(permission.ask, "Bash · rm -rf dist build")
         XCTAssertTrue(permission.hasPendingAsk)
         XCTAssertEqual(permission.title, "check the build")
+        XCTAssertNil(permission.explicitTitle)
         XCTAssertTrue(permission.isLight)
         XCTAssertEqual(permission.project, "beta")
 

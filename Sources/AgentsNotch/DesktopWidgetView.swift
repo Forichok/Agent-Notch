@@ -61,6 +61,7 @@ enum WidgetMenuText {
         }
     }
     static var style: String { Loc.t("Widget style", "Стиль виджета") }
+    static var processLoad: String { Loc.t("CPU and RAM", "CPU и память") }
     static var followTheme: String { Loc.t("Same as theme", "Как тема") }
     static var hide: String { Loc.t("Hide widget", "Скрыть виджет") }
     static var settings: String { Loc.t("Settings…", "Настройки…") }
@@ -79,6 +80,9 @@ struct DesktopWidgetView: View {
     @ObservedObject var model: WidgetModel
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var usage: UsageModel
+    @Environment(\.surfaceActive) private var active
+    // Previews and snapshots can display fixture readings without becoming observers.
+    var observeProcesses = false
     var onSize: (CGSize) -> Void = { _ in }
     var onDrag: (_ ended: Bool) -> Void = { _ in }
     var openSettings: () -> Void = {}
@@ -87,6 +91,17 @@ struct DesktopWidgetView: View {
     @State private var focusedProject: String?
 
     var body: some View {
+        if settings.presentationMode {
+            PrivateSummary(counts: PrivacyCounts(store), theme: settings.widgetTheme, widget: true)
+                .frame(width: settings.widget.size.width)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { g in Color.clear.onAppear { onSize(g.size) }.onChange(of: g.size) { _, s in onSize(s) } })
+        } else {
+            details
+        }
+    }
+
+    @ViewBuilder private var details: some View {
         let theme = settings.widgetTheme
         let size = settings.widget.size
         let projects = store.projects
@@ -152,20 +167,37 @@ struct DesktopWidgetView: View {
             WidgetPlan.focusedLines(projects, selection: $0, tree: settings.rows.subagentTree, order: settings.rows.sort)
         } ?? WidgetPlan.lines(settings.listSections(projects), tree: settings.rows.subagentTree, pinned: pinned,
                               capacity: size.capacity)
+        let meters = settings.widget.showProcessLoad
+        let layout: [String] = meters ? lines.map { line in
+            switch line {
+            case .session(let a, _), .kid(let a, _), .attention(let a, _):
+                (ProcessReading.Source(a, enabled: true) == nil ? "" : "+") + line.key
+            default: line.key
+            }
+        } + store.hooks.pending.map { "ticket:\($0.ticket)" } : []
         let rows = VStack(alignment: .leading, spacing: 0) {
             ForEach(lines, id: \.key) { line in
-                self.line(line, projects: projects, focused: focused?.name)
+                self.line(line, projects: projects, focused: focused?.name, layout: layout)
             }
         }
+        .environment(\.widgetMonitor, meters ? store.listResources : nil)
         .padding(.top, 2)
         .background(GeometryReader { g in Color.clear.onAppear { listHeight = g.size.height }.onChange(of: g.size.height) { _, h in listHeight = h } })
         // Many requests or a long plan can outgrow the display; then the list scrolls instead of leaving the screen.
         // Preserve row identity when expanding command text crosses the scroll threshold.
         ScrollView { rows }
             .frame(height: min(max(1, listHeight), model.maxListHeight))
+            .modifier(ObserveVisibleProcesses(model: store.listResources,
+                      enabled: observeProcesses && active && settings.widget.enabled && meters))
     }
 
-    @ViewBuilder private func line(_ line: WidgetLine, projects: [ProjectNode], focused: String?) -> some View {
+    // A row appearing above a request can move its Allow button under the pointer.
+    private struct ArmKey: Equatable {
+        let request: String
+        let layout: [String]
+    }
+
+    @ViewBuilder private func line(_ line: WidgetLine, projects: [ProjectNode], focused: String?, layout: [String]) -> some View {
         switch line {
         case .project(let name):
             WidgetProjectHeader(name: name)
@@ -192,12 +224,12 @@ struct DesktopWidgetView: View {
             let item = AttentionItem(agent: agent, project: project, parent: parent)
             let asks = store.hooks.pending.filter { $0.event.agentKey == agent.id }
             if asks.isEmpty {
-                ArmedRow(key: "\(agent.id).\(model.armEpoch)", dragging: model.dragging) {
+                ArmedRow(key: ArmKey(request: "\(agent.id).\(model.armEpoch)", layout: layout), dragging: model.dragging) {
                     AttentionRow(item: item, multi: focused != nil && project != focused, store: store, ask: nil, select: select)
                 }
             } else {
                 ForEach(asks) { ask in
-                    ArmedRow(key: "\(ask.ticket).\(model.armEpoch)", dragging: model.dragging) {
+                    ArmedRow(key: ArmKey(request: "\(ask.ticket).\(model.armEpoch)", layout: layout), dragging: model.dragging) {
                         AttentionRow(item: item, multi: false, store: store, ask: ask, select: select)
                     }
                 }
@@ -222,30 +254,35 @@ struct DesktopWidgetView: View {
             ForEach(ThemeID.allCases, id: \.self) { Text(SettingsText.theme($0)).tag(ThemeID?.some($0)) }
         }
         Divider()
+        Toggle(WidgetMenuText.processLoad, isOn: $settings.widget.showProcessLoad)
+        Divider()
         Button(WidgetMenuText.hide) { settings.widget.enabled = false }
         Button(WidgetMenuText.settings, action: openSettings)
     }
 }
 
-/// Answer buttons come alive half a second after they appear and stay dead while the widget is dragged,
-/// so a click meant for the desktop or a drag never approves anything.
-private struct ArmedRow<Content: View>: View {
-    let key: String
-    let dragging: Bool
-    @ViewBuilder var content: () -> Content
-    @State private var armed = false
+extension EnvironmentValues {
+    @Entry var widgetMonitor: ListResourceMonitor? = nil
+}
+
+struct WidgetProcessLine: View {
+    let agent: Agent
+    var select: ((Agent) -> Void)? = nil
+    @Environment(\.widgetMonitor) private var monitor
 
     var body: some View {
-        content()
-            .allowsHitTesting(armed && !dragging)
-            // Keyboard activation too, while the panel holds focus for a text field.
-            .disabled(!armed || dragging)
-            .onChange(of: key) { _, _ in armed = false }
-            .task(id: key) {
-                armed = false
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                armed = true
+        if let monitor, ProcessReading.Source(agent, enabled: true) != nil {
+            let reading = ProcessMeter(agent: agent, monitor: monitor, inline: true)
+            if let select {
+                // In an attention row only the title and this reading open the
+                // card. Keep the tap target separate from the reply controls.
+                Button { select(agent) } label: { reading.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Loc.t("Show the agent card", "Показать карточку агента"))
+            } else {
+                reading
             }
+        }
     }
 }
 
@@ -275,16 +312,21 @@ private struct WidgetRow: View {
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
-        HStack(alignment: .center, spacing: 7) {
-            if indent { TreeLine(last: last).frame(width: 12) }
-            RowParts(agent: agent, small: small, excluding: [.runningTime])
-                .opacity(agent.state.isLive ? 1 : 0.6)
-            Spacer(minLength: 4)
-            if folded > 0 { Text("+\(folded)").font(.system(size: 10.5, weight: .medium)).foregroundStyle(dim) }
-            if settings.rowPartShown(.runningTime) { WidgetClock(agent: agent) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 7) {
+                if indent { TreeLine(last: last).frame(width: 12) }
+                RowParts(agent: agent, small: small, excluding: [.runningTime])
+                    .opacity(agent.state.isLive ? 1 : 0.6)
+                Spacer(minLength: 4)
+                if folded > 0 { Text("+\(folded)").font(.system(size: 10.5, weight: .medium)).foregroundStyle(dim) }
+                if settings.rowPartShown(.runningTime) { WidgetClock(agent: agent) }
+            }
+            .frame(minHeight: 22)
+            WidgetProcessLine(agent: agent)
+                .padding(.leading, (indent ? 19 : 0) + (settings.widget.size == .small ? 0 : 15))
+                .offset(y: -2.5)
         }
         .padding(.horizontal, 14 + theme.rowInset)
-        .frame(minHeight: 22)
         .background { if hover { ThemeRowFill(style: Ink.hover) } }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
