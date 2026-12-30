@@ -53,7 +53,8 @@ def generate(root, pid):
             path = directory / f'archive-{i}.jsonl'
             path.write_text(json.dumps(row(vendor, 'archived')) + '\n')
             os.utime(path, (1_600_000_000, 1_600_000_000))
-    return logs, {'CLAUDE_CONFIG_DIR': str(claude), 'CODEX_HOME': str(codex)}
+    return logs, {'CLAUDE_CONFIG_DIR': str(claude), 'CODEX_HOME': str(codex),
+                  'ZCODE_STORAGE_DIR': str(root / 'zcode')}
 
 
 def sample(process):
@@ -63,7 +64,7 @@ def sample(process):
     return time.monotonic(), values['cpu'], values['rss']
 
 
-def phase(process, seconds, logs=None):
+def phase(process, seconds, logs=None, writers=None):
     first = sample(process)
     peak = first[2]
     end = first[0] + seconds
@@ -72,8 +73,15 @@ def phase(process, seconds, logs=None):
         now = time.monotonic()
         if logs and now >= next_write:
             vendor, path = logs[count % len(logs)]
-            with path.open('a') as file:
-                file.write(json.dumps(row(vendor, f'bench:{time.time():.6f}')) + '\n')
+            line = json.dumps(row(vendor, f'bench:{time.time():.6f}')) + '\n'
+            if writers is not None:
+                if path not in writers:
+                    writers[path] = path.open('a')
+                writers[path].write(line)
+                writers[path].flush()
+            else:
+                with path.open('a') as file:
+                    file.write(line)
             count += 1
             next_write += 0.05  # 20 append operations/s, all 200 sessions every ten seconds.
         if now >= next_sample:
@@ -90,13 +98,14 @@ def run(args, mode):
     logs, config = generate(root, os.getpid())
     process = subprocess.Popen([str(args.root / mode), str(root)], env={**os.environ, **config},
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    writers = {}
     try:
         ready = process.stdout.readline().strip()
         if ready != 'READY 200':
             raise RuntimeError(f'{mode}: expected 200 working sessions, got {ready!r}')
         time.sleep(3)
         idle = phase(process, args.duration)
-        active = phase(process, args.duration, logs)
+        active = phase(process, args.duration, logs, writers if args.keep_open else None)
         time.sleep(2)  # let the last baseline polling interval observe its appends
         process.stdin.write('stop\n')
         process.stdin.flush()
@@ -112,6 +121,8 @@ def run(args, mode):
         if process.poll() is None:
             process.kill()
             process.wait()
+        for file in writers.values():
+            file.close()
 
 
 def main():
@@ -119,6 +130,7 @@ def main():
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--base', required=True)
     parser.add_argument('--duration', type=float, default=40)
+    parser.add_argument('--keep-open', action='store_true', help='Hold log files open until the scanner stops')
     args = parser.parse_args()
     physical = str(args.root.resolve())
     if not physical.startswith(('/tmp/an06-', '/private/tmp/an06-')):
@@ -131,7 +143,7 @@ def main():
         digest.update(str(source).encode())
         digest.update(source.read_bytes())
     result = {'after_source_sha256': digest.hexdigest(), 'architecture': os.uname().machine,
-              'base_revision': args.base, 'duration_per_phase_s': args.duration,
+              'base_revision': args.base, 'duration_per_phase_s': args.duration, 'keep_open': args.keep_open,
               'workload': {'live_sessions': 200, 'archived_files': 10000, 'appends_per_s': 20},
               'thresholds': {'idle_cpu_lt': 1, 'active_cpu_lt': 5, 'rss_mb_lt': 150},
               'before': run(args, 'before'), 'after': run(args, 'after')}

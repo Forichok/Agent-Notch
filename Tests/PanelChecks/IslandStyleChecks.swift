@@ -35,36 +35,52 @@ func checkIslandStyles() throws {
     let failure = Agent(id: "3", vendor: .glm, title: "Another title", state: .error, project: "project")
     let agents = [first, asking, failure]
     settings.theme = .pixel
-    func finishIcon(_ icon: VendorIcon) -> Data? {
+    // Gradient dithering can shift a color channel by one level between otherwise identical draws.
+    // Compare the rendered pixels in a common color space, including for the negative checks.
+    func pixels<V: View>(_ scene: V) throws -> [UInt8] {
+        guard let image = ImageRenderer(content: scene).cgImage,
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else {
+            throw NSError(domain: "IslandStyle", code: 2, userInfo: [NSLocalizedDescriptionKey: "Missing preview image"])
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: image.width * image.height * 4))
+    }
+    func differ(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        a.count != b.count || zip(a, b).contains { abs(Int($0) - Int($1)) > 1 }
+    }
+    func finishIcon(_ icon: VendorIcon) throws -> [UInt8] {
         settings.vendorIcons[.codex] = icon
         var agent = first
         agent.state = .done
         let notice = FinishNotice(agent: agent, title: "Test", line: "Done", preview: nil)
         let scene = ToastView(notice: notice, onOpen: {}).environmentObject(settings)
             .environment(\.themeSnapshot, true).environment(\.surfaceActive, false)
-        return ImageRenderer(content: scene).nsImage?.tiffRepresentation
+        return try pixels(scene)
     }
     for style in [IslandStyle.black, .theme(.terminal), .theme(.reef)] {
         island.wrappedValue = style
-        let a = finishIcon(.symbol("bolt.fill"))
-        let b = finishIcon(.symbol("square.fill"))
-        try expect(a != nil && b != nil && a != b, "Finish ignored a custom vendor icon in \(style)")
+        let a = try finishIcon(.symbol("bolt.fill"))
+        let b = try finishIcon(.symbol("square.fill"))
+        try expect(differ(a, b), "Finish ignored a custom vendor icon in \(style)")
         if style != .theme(.reef) {
-            let automatic = finishIcon(.auto)
-            let fallback = finishIcon(.builtIn(settings.appearance.markStyle))
-            try expect(automatic != nil && automatic == fallback, "Missing default mark on the dark island")
+            let automatic = try finishIcon(.auto)
+            let fallback = try finishIcon(.builtIn(settings.appearance.markStyle))
+            try expect(!differ(automatic, fallback), "Missing default mark on the dark island")
         }
     }
     settings.vendorIcons[.codex] = .auto
     settings.theme = .terminal
     island.wrappedValue = .black
-    func previewIcon(_ icon: VendorIcon) -> Data? {
+    func previewIcon(_ icon: VendorIcon) throws -> [UInt8] {
         settings.vendorIcons[.codex] = icon
         let scene = IslandPreview(summary: IslandSummary(agents: [first], useBranch: false)!)
             .environmentObject(settings).environment(\.themeSnapshot, true).environment(\.surfaceActive, false)
-        return ImageRenderer(content: scene).nsImage?.tiffRepresentation
+        return try pixels(scene)
     }
-    try expect(previewIcon(.symbol("bolt.fill")) != previewIcon(.symbol("square.fill")), "Black preview ignored explicit icon")
+    try expect(differ(previewIcon(.symbol("bolt.fill")), previewIcon(.symbol("square.fill"))), "Black preview ignored explicit icon")
     settings.vendorIcons[.codex] = .auto
     let summary = IslandSummary(agents: agents, useBranch: false)!
     try expect(summary.title == "Claude" && summary.counts == [.working: 1, .waiting: 1, .error: 1], "Summary priority or privacy")
@@ -91,6 +107,6 @@ func checkIslandStyles() throws {
     widget.wrappedValue = .followApp
     app.wrappedValue = .theme(.sakura)
     try expect(settings.islandTheme?.id == .sakura && settings.widgetTheme.id == .sakura, "Failed to relink")
-    try expect(SettingsMatch.results(for: "челка").first?.detail == SettingsText.islandStyle, "Notch search")
-    try expect(SettingsMatch.results(for: "кинцуги").first?.detail == SettingsText.theme(.kintsugi), "Theme search")
+    try expect(SettingsMatch.results(for: Loc.t("notch", "челка")).first?.detail == SettingsText.islandStyle, "Notch search")
+    try expect(SettingsMatch.results(for: Loc.t("kintsugi", "кинцуги")).first?.detail == SettingsText.theme(.kintsugi), "Theme search")
 }

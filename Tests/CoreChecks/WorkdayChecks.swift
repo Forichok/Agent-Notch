@@ -64,13 +64,21 @@ struct WorkdayChecks {
         a.state = .done
         day.observe([a], at: now + 30)
         a.project = "new"
+        a.title = "second run"
         a.state = .working
         day.observe([a], at: now + 50)
         XCTAssertEqual(day.agents(at: now + 35).first?.project, "dock")
         XCTAssertEqual(day.agents(at: now + 51).first?.project, "new")
+        XCTAssertEqual(day.finished.first?.project, "dock")
+        XCTAssertEqual(day.finished.first?.title, "moving")
+        XCTAssertEqual(day.finished.first?.state, .done)
+        XCTAssertEqual(day.archive[a.id]?.state, .working)
+        XCTAssertEqual(day.latest[a.id]?.completion.at, now + 30)
         day.remove { $0.project == "dock" }
         XCTAssertTrue(day.agents(at: now + 35).isEmpty)
         XCTAssertTrue(day.completions.isEmpty)
+        XCTAssertTrue(day.finished.isEmpty)
+        XCTAssertTrue(day.latest.isEmpty)
     }
 
     func testRuns() {
@@ -82,6 +90,72 @@ struct WorkdayChecks {
         for command in ["./scripts/test.sh", "sh scripts/test.sh", "pytest -q", "npm test", "cd app && swift test", "make test", "python3 -m pytest"] {
             XCTAssertTrue(CommandRun(command: command, ok: true).isTest, command)
         }
+    }
+
+    func execFinishes() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent("exec.jsonl")
+        try Data().write(to: file)
+        let run = ExecRun(pid: 7, log: file.path, cwd: home.path, model: nil, effort: nil)
+        let scanner = LogScanner(home: home, execRuns: { [run] }, rolloutParents: { [:] })
+        var day = Workday(started: now)
+        func append(_ records: [Rec], at date: Date) throws {
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            for record in records {
+                try handle.write(contentsOf: JSONSerialization.data(withJSONObject: record) + Data([10]))
+            }
+            day.observe(try XCTUnwrap(scanner.poll(now: date)), at: date)
+        }
+        func test(_ code: Int) -> Rec {
+            ["type": "item.completed", "item": ["type": "command_execution", "id": "test",
+                                                  "command": "swift test", "exit_code": code, "status": "completed"]]
+        }
+        let start = ["type": "turn.started"], end = ["type": "turn.completed"]
+        try append([["type": "thread.started", "thread_id": "stream"], start], at: now)
+        try append([test(1), end], at: now + 1)
+        let first = try XCTUnwrap(day.latest["stream"])
+        try append([start, test(0)], at: now + 2)
+        XCTAssertEqual(DetailReader.activity(for: first)?.commands.compactMap(\.ok), [false])
+        try append([end], at: now + 3)
+        let second = try XCTUnwrap(day.latest["stream"])
+        XCTAssertEqual(DetailReader.activity(for: second)?.commands.compactMap(\.ok), [true])
+        XCTAssertEqual(DetailReader.activity(for: first)?.commands.compactMap(\.ok), [false])
+        var unanchored = first.agent
+        unanchored.logBoundary = nil
+        let unknown = Workday.Finish(agent: unanchored, completion: first.completion)
+        XCTAssertNil(DetailReader.activity(for: unknown))
+        let replacement = try Data(contentsOf: file)
+        // Shell redirection truncates stdout in place. The inode and length may both survive.
+        func overwrite(_ original: Data, replacing before: String, with after: String) throws {
+            let updated = Data(String(decoding: original, as: UTF8.self)
+                .replacingOccurrences(of: before, with: after).utf8)
+            XCTAssertEqual(updated.count, original.count)
+            XCTAssertTrue(updated != original)
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: updated)
+        }
+        try overwrite(replacement, replacing: "stream", with: "second")
+        XCTAssertNil(DetailReader.activity(for: first))
+        try overwrite(replacement, replacing: #""exit_code":1"#, with: #""exit_code":0"#)
+        XCTAssertNil(DetailReader.activity(for: first))
+        try replacement.write(to: file, options: .atomic)
+        XCTAssertNil(DetailReader.activity(for: first))
+
+        // The stream header can lie outside the activity tail, even for a short final turn.
+        let large = String(repeating: "x", count: 2 << 20)
+        try append([["type": "item.completed", "text": large], start], at: now + 4)
+        try append([test(1), end], at: now + 5)
+        let last = try XCTUnwrap(day.latest["stream"])
+        XCTAssertEqual(last.completion.at, now + 5)
+        XCTAssertEqual(DetailReader.activity(for: last)?.commands.compactMap(\.ok), [false])
+        try overwrite(Data(contentsOf: file), replacing: "stream", with: "second")
+        XCTAssertNil(DetailReader.activity(for: last))
     }
 
     func readings() {

@@ -103,6 +103,38 @@ public struct CodexProcess: Equatable {
     }
 }
 
+/// A redirected stdout file can be truncated and reused with the same inode, size and thread.
+/// Fingerprint only the current turn as its records arrive. Never retain their contents.
+struct ExecTurn {
+    var thread: String?
+    private var hasher: Hasher?
+    private(set) var fingerprint: Int?
+    var active: Bool { hasher != nil }
+
+    mutating func observe(_ record: Rec, line: Data) {
+        switch record["type"] as? String {
+        case "thread.started":
+            self = ExecTurn()
+            thread = record["thread_id"] as? String
+        case "turn.started":
+            fingerprint = nil
+            hasher = Hasher()
+            hasher?.combine(thread)
+        case "turn.completed":
+            fingerprint = hasher?.finalize()
+            hasher = nil
+        case "turn.failed":
+            fingerprint = nil
+            hasher = nil
+        default:
+            if active {
+                hasher?.combine(line.count)
+                line.withUnsafeBytes { hasher?.combine(bytes: $0) }
+            }
+        }
+    }
+}
+
 /// One line of the `codex exec --json` stream. The stream has no timestamps: lines count as read now.
 enum ExecLine {
     static func apply(_ r: Rec, to s: inout SessionLog, at: Double) {

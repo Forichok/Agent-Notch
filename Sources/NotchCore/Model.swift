@@ -39,6 +39,8 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var id: String
     public var vendor: Vendor
     public var title: String
+    /// Only a title provided separately from chat content can be shared with a mobile device.
+    public var explicitTitle: String?
     public var model: String?
     public var effort: Effort?
     public var state: AgentState
@@ -54,6 +56,8 @@ public struct Agent: Identifiable, Equatable, Sendable {
     public var activity: String?
     /// The session log this row comes from: details, usage and the "open" target are read from it.
     public var logPath: String?
+    /// End of the last complete record the scanner saw when this session finished.
+    var logBoundary: LogBoundary?
     public var branch: String?
     public var worktree: String?
     public var lastAt: Double = 0
@@ -68,6 +72,9 @@ public struct Agent: Identifiable, Equatable, Sendable {
     var retainedAt: Double { max(lastAt, retentionAt) }
     /// A real question or approval, rather than the process waiting for its next prompt.
     public var hasPendingAsk = false
+    // A hook can arrive after the last log line, with no newer line on disk.
+    var requestedAt: Double?
+    var inferredFromSilence = false
     public var helperCount = 0
 
     /// haiku, luna and *-mini models draw as rings, the rest as solid marks; GLM's flash and air models too.

@@ -2,6 +2,33 @@ import AppKit
 import SwiftUI
 import NotchCore
 
+@MainActor
+private func checkSettingsClose() throws {
+    let panel = SettingsHostWindow(contentRect: NSRect(x: 12, y: 12, width: 120, height: 48),
+                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    panel.alphaValue = 0.02
+    panel.ignoresMouseEvents = true
+    panel.orderBack(nil)
+    defer { panel.orderOut(nil) }
+    func key(_ modifiers: NSEvent.ModifierFlags, _ letter: String = "w", code: UInt16 = 13, unmodified: String? = nil) -> Bool {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+            characters: letter, charactersIgnoringModifiers: unmodified ?? letter, isARepeat: false, keyCode: code) else { return false }
+        return panel.performKeyEquivalent(with: event)
+    }
+    guard !key([]), !key([.command, .shift]), !key(.command, "z"), panel.isVisible,
+          key(.command, "w", code: 6), !panel.isVisible else {
+        throw NSError(domain: "PanelChecks", code: 3,
+                      userInfo: [NSLocalizedDescriptionKey: "Command-W follows the keyboard layout, including AZERTY"])
+    }
+    panel.orderBack(nil)
+    guard key(.command, "w", unmodified: "ц"), !panel.isVisible else {
+        throw NSError(domain: "PanelChecks", code: 4,
+                      userInfo: [NSLocalizedDescriptionKey: "Command-W must close Settings with Cyrillic input"])
+    }
+}
+
 /// Exercise the actual SwiftUI field editor in a nonactivating panel. No hooks or global input.
 @MainActor
 private func checkPanel() async throws {
@@ -22,15 +49,14 @@ private func checkPanel() async throws {
     panel.alphaValue = 0.02
     panel.hidesOnDeactivate = false
     var height: CGFloat = 0
-    let actions = PanelActions(focusSearch: { [weak panel] active in
-        panel?.wantsKey = active
-        if active { panel?.makeKey() }
-    })
+    var searchActive = false
+    let actions = PanelActions(focusSearch: { active in searchActive = active })
     let view = NSHostingView(rootView: PanelView(store: store, actions: actions, onHeight: { height = $0 })
         .environmentObject(settings).environmentObject(store.usage))
     view.sizingOptions = []
     panel.contentView = view
-    panel.orderFrontRegardless()
+    panel.ignoresMouseEvents = true
+    panel.orderBack(nil)
     defer { panel.orderOut(nil) }
 
     func waitFor(_ label: String, _ test: () -> Bool) async throws {
@@ -78,7 +104,7 @@ private func checkPanel() async throws {
     store.selected = nil
     try await click(x: 24, y: 23)
     try await click(x: 326, y: 25)
-    try await waitFor("Search did not focus") { panel.firstResponder is NSTextView }
+    try await waitFor("Search did not focus") { searchActive && panel.firstResponder is NSTextView }
     let matches = PanelListing(projects: settings.listSections(store.projects), scope: .all, query: "", pinned: []).matches
     try await key("\u{F701}", 125)
     try await key("\r", 36)
@@ -88,7 +114,7 @@ private func checkPanel() async throws {
     try await key("\r", 36)
     try await waitFor("Up did not wrap to the last result") { store.selected == matches.last?.id }
     try await key("\u{1B}", 53)
-    try await waitFor("Escape left search active") { !panel.wantsKey }
+    try await waitFor("Escape left search active") { !searchActive }
     settings.showPanorama = false
     let reloaded = AppSettings(defaults: scratch.defaults)
     try await waitFor("Harbor preference lost") { !reloaded.showPanorama }
@@ -109,7 +135,7 @@ private func checkPanel() async throws {
     desk.sync(store.deskProjects, settings: settings, now: now)
     func results(_ query: String) -> [DeskItem] {
         let limits = [VendorLimits(vendor: .codex, windows: [], updatedAt: now)]
-        return DeskItem.results(query, projects: store.deskProjects, settings: settings, desk: desk, limits: limits)
+        return DeskItem.results(DeskQuery(query), projects: store.deskProjects, settings: settings, desk: desk, limits: limits).items
     }
     try await waitFor("Unexpected title in hover preview") {
         IslandSummary(agents: agents, useBranch: false)?.title == "Codex"
@@ -120,11 +146,12 @@ private func checkPanel() async throws {
     try await waitFor("Russian request filter") { results("ждут меня").map(\.id) == ["s/fx-4"] }
     try await waitFor("Error search with project") { results("ошибки hexhaven").first?.id == "s/fx-7" }
     try await waitFor("New agent search") { results("новый агент").first?.id == "new" }
-    try await waitFor("Summary did not arrive") { desk.summaries["fx-1"] != nil }
-    let prior = desk.summaries
+    func currentSummary() -> String? { desk.day.archive["fx-1"].flatMap { desk.summary(for: $0) } }
+    try await waitFor("Summary did not arrive") { currentSummary() != nil }
+    let prior = currentSummary()
     settings.limits.warningPercent = 76
     desk.sync(store.deskProjects, settings: settings)
-    guard desk.summaries == prior else {
+    guard currentSummary() == prior else {
         throw NSError(domain: "PanelChecks", code: 3, userInfo: [NSLocalizedDescriptionKey: "Threshold erased results"])
     }
     settings.limits.codex = false
@@ -159,10 +186,9 @@ private func checkPanel() async throws {
     let host = NSHostingView(rootView: DeskView(store: store, model: state, choose: { choice = $0 }, close: {})
         .environmentObject(settings))
     host.sizingOptions = []
-    panel.wantsKey = true
     panel.setContentSize(NSSize(width: 620, height: 564))
     panel.contentView = host
-    panel.makeKeyAndOrderFront(nil)
+    panel.orderBack(nil)
     try await waitFor("Command search did not focus") { panel.firstResponder is NSTextView }
     guard let editor = panel.firstResponder as? NSTextView else {
         throw NSError(domain: "PanelChecks", code: 4, userInfo: [NSLocalizedDescriptionKey: "Missing field editor"])
@@ -172,7 +198,12 @@ private func checkPanel() async throws {
                                      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                                      context: nil, characters: character, charactersIgnoringModifiers: character,
                                      isARepeat: false, keyCode: key)!
-        NSApp.sendEvent(event)
+        if flags.contains(.command) {
+            panel.wantsKey = true
+            defer { panel.wantsKey = false }
+            if panel.performKeyEquivalent(with: event) { return }
+        }
+        panel.sendEvent(event)
     }
     for (code, letter) in zip([37, 0, 2, 16, 3, 34, 1, 4] as [UInt16], "ladyfish") {
         editKey(code, String(letter))
@@ -266,10 +297,41 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Task { @MainActor in
     do {
+        // A self-query makes AppKit build SwiftUI's lazy accessibility tree, even without VoiceOver.
+        // Query on a worker so the app's own main thread can answer. No other process is inspected.
+        let access = await Task.detached {
+            var role: CFTypeRef?
+            return AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXRoleAttribute as CFString, &role)
+        }.value
+        guard access == .success else {
+            throw NSError(domain: "PanelChecks", code: Int(access.rawValue),
+                          userInfo: [NSLocalizedDescriptionKey: "Could not read the test app's accessibility role"])
+        }
+        if CommandLine.arguments.dropFirst().first == "--desk-delivery" {
+            try await checkDeskDelivery()
+            print("OK isolated desk delivery, receipt and external close")
+            exit(0)
+        }
+        try checkSettingsClose()
+        try checkReturnToDesk()
+        try await checkPresentationMode()
+        try checkAttentionRequestInspection()
+        try await checkAttentionFinishBatch()
+        try await checkSettingsPreview()
+        try checkDeskSearchResults()
+        try checkDeskContrast()
+        try checkEditReview()
+        try await checkFileAliases()
+        try await checkEditsAfterTests()
+        try await checkMultipleEditsAfterTests()
+        try await checkDeskInteraction()
+        try await checkDeskFinishes()
+        try await checkWorkReaderScale()
         try await checkNotchHover()
         try checkIslandStyles()
+        try await checkResourceMonitor()
         try await checkPanel()
-        print("OK notch hover, styles, panel navigation, search, recap, privacy, replay, shortcuts, favorites and isolated launch script")
+        print("OK notch hover, styles, visible CPU/RAM, panel navigation, search, recap, privacy, replay, shortcuts, favorites and isolated launch script")
         exit(0)
     } catch {
         fputs("FAIL \(error.localizedDescription)\n", stderr)

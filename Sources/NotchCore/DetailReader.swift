@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 public enum DetailReader {
     /// A bounded tail keeps opening a card cheap even after a long session.
@@ -7,16 +8,32 @@ public enum DetailReader {
     }
 
     /// Background observers only need recent activity. Skip the header and historical prompt scans.
-    public static func activity(path: String, vendor: Vendor, agentId: String? = nil) -> AgentDetail? {
-        read(path: path, vendor: vendor, agentId: agentId, activityOnly: true)
+    public static func activity(path: String, vendor: Vendor, agentId: String? = nil, cwd: String? = nil) -> AgentDetail? {
+        read(path: path, vendor: vendor, agentId: agentId, activityOnly: true, cwd: cwd)
     }
 
-    private static func read(path: String, vendor: Vendor, agentId: String?, activityOnly: Bool) -> AgentDetail? {
+    /// Freeze the input before aggregating paths, processing plans or capping command history.
+    public static func activity(for finish: Workday.Finish) -> AgentDetail? {
+        guard let path = finish.agent.logPath else { return nil }
+        return read(path: path, vendor: finish.agent.vendor, agentId: nil, activityOnly: true,
+                    cwd: finish.agent.cwd, finish: finish)
+    }
+
+    private static func read(path: String, vendor: Vendor, agentId: String?, activityOnly: Bool,
+                             cwd: String? = nil, finish: Workday.Finish? = nil) -> AgentDetail? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
-        guard let size = try? h.seekToEnd() else { return nil }
+        guard var size = try? h.seekToEnd() else { return nil }
+        let boundary = finish?.agent.logBoundary
+        if let boundary {
+            var info = stat()
+            guard fstat(h.fileDescriptor, &info) == 0, info.st_dev == boundary.device,
+                  info.st_ino == boundary.inode, size >= boundary.end else { return nil }
+            size = boundary.end
+        }
         let budget: UInt64 = (activityOnly ? 1 : 8) << 20
         var state = DetailState(vendor: vendor)
+        state.log.cwd = cwd
         var afterFirst: UInt64 = 0
         state.subagent = agentId != nil
         if size > budget && !activityOnly {
@@ -31,7 +48,9 @@ public enum DetailReader {
                 if !meta && state.detail.startPrompt != nil { break }
                 guard let r = try? JSONSerialization.jsonObject(with: Data(line)) as? Rec else { continue }
                 if vendor == .claude && agentId == nil && r["isSidechain"] as? Bool == true { continue }
-                if meta { state.metadata(r, subagent: agentId != nil) }
+                if meta || (vendor == .codex && read == line.count + 1 && r["type"] as? String == "session_meta") {
+                    state.metadata(r, subagent: agentId != nil)
+                }
                 if state.detail.startPrompt == nil, let text = DetailState.prompt(r, vendor: vendor) {
                     state.detail.startPrompt = UserPrompt(text: text, at: LogText.time(r["timestamp"]))
                     afterFirst = UInt64(read)
@@ -39,26 +58,64 @@ public enum DetailReader {
             }
         }
         let offset = size > budget ? size - (budget - (64 << 10)) : 0
+        var exec = ExecTurn()
+        if offset > 0, boundary?.isExec == true {
+            // The thread id precedes a possibly very long history of earlier turns.
+            if (try? h.seek(toOffset: 0)) != nil, let header = try? h.read(upToCount: 4096),
+               let end = header.firstIndex(of: 10),
+               let r = try? JSONSerialization.jsonObject(with: header[..<end]) as? Rec,
+               r["type"] as? String == "thread.started" {
+                exec.thread = r["thread_id"] as? String
+            }
+        }
         guard (try? h.seek(toOffset: offset)) != nil,
               let data = try? h.read(upToCount: Int(size - offset)) else { return nil }
-        var lines = data.split(separator: 10, omittingEmptySubsequences: false)
+        let rows = data.split(separator: 10, omittingEmptySubsequences: false)
         // The discarded fragment belongs to the prompt scan, including when the cut lands on a prompt.
-        let tailStart = offset + UInt64(lines.first?.count ?? 0)
-        if offset > 0 { lines = Array(lines.dropFirst()) }
+        let tailStart = offset + UInt64(rows.first?.count ?? 0)
+        // The last slice has no newline, even if it already forms valid JSON.
+        let lines = rows.dropLast().dropFirst(offset > 0 ? 1 : 0)
         var parsed = false
+        var include = finish == nil
+        state.log.codexTurnId = boundary?.codexTurnId
         for line in lines {
             guard let r = try? JSONSerialization.jsonObject(with: Data(line)) as? Rec else { continue }
             if vendor == .claude && agentId == nil && r["isSidechain"] as? Bool == true { continue }
+            if let finish {
+                if boundary?.isExec == true {
+                    exec.observe(r, line: line)
+                    if r["type"] as? String == "turn.started" { state = DetailState(vendor: vendor) }
+                    include = exec.active
+                } else if let stamp = LogText.time(r["timestamp"]) {
+                    // An unstamped tool result follows its originating call.
+                    include = stamp >= finish.completion.since.timeIntervalSince1970 &&
+                              stamp <= finish.completion.at.timeIntervalSince1970
+                }
+                if !include {
+                    // The first poll may have missed the start marker. Carry only the identity
+                    // across this cut, never actions or results from the excluded rows.
+                    if vendor == .codex, boundary?.codexTurnId == nil, let p = r["payload"] as? Rec,
+                       r["type"] as? String == "turn_context" || p["type"] as? String == "task_started" {
+                        state.log.codexTurnId = p["turn_id"] as? String
+                    }
+                    continue
+                }
+            }
             parsed = true
             state.metadata(r, subagent: agentId != nil)
             if !activityOnly { state.prompt(r) }
-            if vendor == .claude { state.claude(r) } else { state.codex(r) }
+            if vendor == .claude { state.claude(r) } else { state.codex(r, turn: boundary?.codexTurnId) }
         }
         if offset > 0, agentId == nil, !activityOnly {
-            if afterFirst < tailStart {
-                state.earlierPrompts(in: h, after: afterFirst, before: tailStart)
+            let promptEnd = tailStart + (rows.count > 1 ? 1 : 0)
+            if afterFirst < promptEnd {
+                state.earlierPrompts(in: h, after: afterFirst, before: promptEnd)
             }
             state.detail.promptsExcludeStart = state.detail.startPrompt != nil && afterFirst <= tailStart + 1
+        }
+        if let boundary, boundary.isExec {
+            guard exec.thread == finish?.agent.id, let fingerprint = exec.fingerprint,
+                  fingerprint == boundary.execFingerprint else { return nil }
         }
         guard parsed || state.detail.startPrompt != nil || !state.detail.prompts.isEmpty else { return nil }
         return state.finish()
@@ -70,6 +127,9 @@ struct DetailState {
     var log: SessionLog
     var detail = AgentDetail()
     var commandIds: [String: Int] = [:]
+    /// Native execution results take precedence over echoes in tool output.
+    var nativeCommandResults: Set<Int> = []
+    var desktop = DesktopActivity()
     var failures: [String: Int] = [:]
     var rejected: Set<String> = []
     var failedCommands: Set<Int> = []
@@ -84,6 +144,11 @@ struct DetailState {
     /// Timestamp of the record being read, stamped on the files it changes.
     var fileAt: Double?
     var fileEvents: [(String?, FileChange)] = []
+    var fileStartedAt: [String: Double] = [:]
+    var fileResults: [String: Double] = [:]
+    var fileOrigins: [Int: Int] = [:]
+    var desktopFileCalls: [String: Set<String>] = [:]
+    var desktopFilePaths: [String: Set<String>] = [:]
     var taskOrder: [String] = []
     var tasks: [String: PlanItem] = [:]
     var taskCreates: [String: PlanItem] = [:]
@@ -91,40 +156,98 @@ struct DetailState {
     init(vendor: Vendor) { log = SessionLog(id: "", vendor: vendor) }
 
     mutating func metadata(_ r: Rec, subagent: Bool) {
-        if log.vendor == .claude { ClaudeLine.apply(r, to: &log, isSubagent: subagent) }
-        else { CodexLine.apply(r, to: &log) }
+        if log.vendor == .claude {
+            ClaudeLine.apply(r, to: &log, isSubagent: subagent)
+            return
+        }
+        let prior = log.codexTurnId
+        CodexLine.apply(r, to: &log)
+        if prior != log.codexTurnId {
+            // Never match a new tool against a process, literal or proposed edit
+            // left unresolved by the preceding turn. Retain its history.
+            desktop.pending.removeAll()
+            desktop.unresolved.removeAll()
+            desktop.unnamed.removeAll()
+            desktop.finishedProcesses.removeAll()
+            desktopFileCalls.removeAll()
+            desktopFilePaths.removeAll()
+            sessions.removeAll()
+        }
     }
 
-    mutating func file(_ path: String?, added: Int, removed: Int) {
-        guard let path, !path.isEmpty else { return }
-        let full = path.hasPrefix("/") ? URL(fileURLWithPath: path).standardized.path
+    func resolvedFilePath(_ path: String) -> String {
+        path.hasPrefix("/") ? URL(fileURLWithPath: path).standardized.path
             : log.cwd.map { URL(fileURLWithPath: $0).appendingPathComponent(path).standardized.path } ?? path
-        let entry = FileChange(path: full, added: added, removed: removed, at: fileAt)
+    }
+
+    mutating func file(_ path: String?, added: Int, removed: Int, confirmedAt: Double? = nil, origin: Int? = nil) {
+        guard let path, !path.isEmpty else { return }
+        let entry = FileChange(path: resolvedFilePath(path), added: added, removed: removed, at: fileAt, confirmedAt: confirmedAt)
+        if let fileCallId, let fileAt { fileStartedAt[fileCallId] = fileAt }
+        fileOrigins[fileEvents.count] = origin
         fileEvents.append((fileCallId, entry))
     }
 
-    mutating func aggregate(_ change: FileChange) {
-        var entry = change
-        let full = change.path
-        if let i = detail.files.firstIndex(where: { $0.path == full }) {
-            let previous = detail.files.remove(at: i)
-            entry.added += previous.added; entry.removed += previous.removed
-            entry.at = [previous.at, entry.at].compactMap { $0 }.max()
-        }
-        detail.files.insert(entry, at: 0)
+    mutating func confirmFiles(_ id: String?, at timestamp: Any?) {
+        guard let id, let start = fileStartedAt[id], let end = LogText.time(timestamp), end >= start else { return }
+        fileResults[id] = min(fileResults[id] ?? end, end)
     }
 
-    mutating func command(_ id: String?, _ text: String?, _ at: Any?) {
+    func aggregatedFiles() -> [FileChange] {
+        var files: [String: (index: Int, change: FileChange)] = [:]
+        var unconfirmed: [String: Int] = [:]
+        var confirmations: [(path: String, origin: Int, end: Double)] = []
+        for (index, (id, change)) in fileEvents.enumerated() where !desktop.replaced.contains(index) {
+            if let id, rejected.contains(id) { continue }
+            // A Desktop result can arrive after another write to the same path has begun.
+            let origin = fileOrigins[index] ?? index
+            if let end = change.confirmedAt ?? id.flatMap({ fileResults[$0] }) {
+                confirmations.append((change.path, origin, end))
+            } else {
+                unconfirmed[change.path] = max(unconfirmed[change.path] ?? origin, origin)
+            }
+            var entry = change
+            entry.confirmedAt = nil
+            if let previous = files[entry.path]?.change {
+                entry.added += previous.added
+                entry.removed += previous.removed
+                entry.at = [previous.at, entry.at].compactMap { $0 }.max()
+            }
+            files[entry.path] = (index, entry)
+        }
+        for (path, origin, end) in confirmations where origin > (unconfirmed[path] ?? -1) {
+            let previous = files[path]?.change.confirmedAt
+            files[path]?.change.confirmedAt = max(previous ?? end, end)
+        }
+        return files.values.sorted { $0.index > $1.index }.map(\.change)
+    }
+
+    static func executionDirectory(_ fields: Rec) -> String? {
+        (fields["workdir"] ?? fields["cwd"]) as? String
+    }
+
+    mutating func command(_ id: String?, _ text: String?, _ at: Any?, executionDirectory: String? = nil) {
         guard let text, !text.isEmpty else { return }
         if let id { commandIds[id] = detail.commands.count }
-        detail.commands.append(CommandRun(command: text, at: LogText.time(at)))
+        detail.commands.append(CommandRun(command: text, at: LogText.time(at), executionDirectory: executionDirectory))
     }
 
-    mutating func result(_ id: String?, ok: Bool?, text: String?) {
-        if let id, let i = commandIds[id], detail.commands.indices.contains(i), let ok {
+    mutating func result(_ id: String?, ok: Bool?, text: String?, at timestamp: Any? = nil, native: Bool = false,
+                         completedAt: Double? = nil) {
+        let index = id.flatMap { commandIds[$0] }
+        if let index, desktop.confirmed.contains(index) || (!native && nativeCommandResults.contains(index)) { return }
+        if let i = index, detail.commands.indices.contains(i), native || ok != nil {
+            let keepTime = detail.commands[i].ok == ok && (!native || nativeCommandResults.contains(i))
+            let previous = keepTime ? detail.commands[i].finishedAt : nil
+            if ok != nil, let start = detail.commands[i].at, let end = completedAt ?? LogText.time(timestamp), end >= start {
+                detail.commands[i].finishedAt = min(previous ?? end, end)
+            } else {
+                detail.commands[i].finishedAt = previous
+            }
             detail.commands[i].ok = ok
+            if native { nativeCommandResults.insert(i) }
         }
-        if let id, let i = commandIds[id], detail.commands.indices.contains(i),
+        if let i = index, detail.commands.indices.contains(i),
            FinishSummary.isCommit(detail.commands[i]), ok != false, let text {
             // Normal and root commits: [branch abc1234] / [branch (root-commit) abc1234].
             detail.commands[i].commit = text.firstMatch(#"(?m)^\[[^\]\r\n]+ (?:\(root-commit\) )?([0-9a-f]{7,40})\](?: |$)"#)
@@ -132,7 +255,7 @@ struct DetailState {
         }
         if ok == false {
             if let id, !rejected.insert(id).inserted { return }
-            if let id, let i = commandIds[id], !failedCommands.insert(i).inserted { return }
+            if let i = index, !failedCommands.insert(i).inserted { return }
             if let text { error(text) }
         }
     }
@@ -154,7 +277,8 @@ struct DetailState {
     mutating func earlierPrompts(in file: FileHandle, after first: UInt64, before end: UInt64) {
         let missing = Self.promptLimit - detail.prompts.count
         guard missing > 0 else { detail.promptsLimited = true; return }
-        let length = min(end - first, 32 << 20)
+        // Include the closing LF without moving the left edge of the history window.
+        let length = min(end - first, (32 << 20) + 1)
         let clipped = end - length > first
         detail.promptsLimited = clipped
         // One preceding LF distinguishes a full record at the edge from a partial one.
@@ -165,9 +289,10 @@ struct DetailState {
             return
         }
         let newline = Data([10])
+        guard let lastLF = data.range(of: newline, options: .backwards) else { return }
         let marker = Data(#""user""#.utf8)
         var earlier: [UserPrompt] = []
-        var upper = data.endIndex
+        var upper = lastLF.lowerBound
         while upper > data.startIndex,
               let match = data.range(of: marker, options: .backwards, in: data.startIndex..<upper) {
             let previous = data.range(of: newline, options: .backwards, in: data.startIndex..<match.lowerBound)
@@ -250,7 +375,11 @@ struct DetailState {
             detail.promptsExcludeStart = true
         }
         detail.prompts = subagent ? [] : Array(detail.prompts.suffix(Self.promptLimit))
-        for (id, entry) in fileEvents where id.map({ !rejected.contains($0) }) ?? true { aggregate(entry) }
+        detail.files = aggregatedFiles()
+        detail.pendingCommandAt = desktop.unnamed.values.max()
+        if !desktop.discarded.isEmpty {
+            detail.commands = detail.commands.enumerated().compactMap { desktop.discarded.contains($0.offset) ? nil : $0.element }
+        }
         detail.commands = Array(detail.commands.suffix(30))
         detail.errors = failures.filter { log.vendor == .codex || $0.value > 1 }.map { DetailError(text: $0.key, count: $0.value) }
             .sorted { $0.count == $1.count ? $0.text < $1.text : $0.count > $1.count }
@@ -281,5 +410,15 @@ struct DetailState {
         if let r = value as? Rec { return r }
         guard let s = value as? String, let data = s.data(using: .utf8) else { return [:] }
         return (try? JSONSerialization.jsonObject(with: data) as? Rec) ?? [:]
+    }
+
+    static func boolean(_ value: Any?) -> Bool? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+
+    static func integer(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return number as? Int
     }
 }

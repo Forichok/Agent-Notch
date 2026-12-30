@@ -17,10 +17,11 @@ struct ThemeMark: View {
     var onLight = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.themeSnapshot) private var snapshot
 
     var body: some View {
         Group {
-            if animates && !reduceMotion {
+            if animates && !reduceMotion && !snapshot {
                 SurfaceTimeline(every: interval) { date in
                     let t = date.timeIntervalSinceReferenceDate
                     mark(t: t)
@@ -53,7 +54,9 @@ struct ThemeMark: View {
     /// A blink or a two-frame glyph changes twice a second; only marks in motion need the fast clock.
     private var interval: TimeInterval {
         if IllustratedMotif(theme.id) != nil { return 0.5 }
-        return state == .waiting && theme.id != .midnight ? 0.5 : 0.12
+        if state == .working, theme.id == .pixel { return 0.25 }
+        if state == .working, theme.id == .wasteland { return 1.0 / 3 }
+        return state == .waiting && theme.id != .midnight ? 0.5 : 0.125
     }
     private var role: InkRole {
         switch state { case .working: .working; case .waiting: .waiting; case .error: .error; case .done: .dim }

@@ -8,5 +8,6 @@ files=$(find Sources/AgentsNotch -name '*.swift' ! -name main.swift)
 xcrun swiftc -j 4 -Onone -target arm64-apple-macos14.0 -F "$sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker "$sparkle" -I build/obj -L build/obj -lNotchCore \
   -o .build/checks/panel-checks $files Tests/PanelChecks/*.swift
-AGENT_NOTCH_LANG=ru .build/checks/panel-checks
+AGENT_NOTCH_LANG=ru sh Tests/Fixtures/desk-delivery.sh .build/checks/panel-checks --panel
+sh Tests/Fixtures/desk-delivery.sh .build/checks/panel-checks
 sh Tests/Fixtures/connection-snapshot.sh build/AgentsNotch.app/Contents/MacOS/AgentsNotch

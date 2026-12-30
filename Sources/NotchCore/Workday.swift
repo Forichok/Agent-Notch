@@ -9,6 +9,12 @@ public struct Workday: Sendable {
         public let at: Date
     }
 
+    /// Keep one result per session. A new turn can change its title, location and state.
+    public struct Finish: Equatable, Sendable {
+        public let agent: Agent
+        public let completion: Completion
+    }
+
     private struct State: Equatable, Sendable {
         let project: String
         let cwd: String?
@@ -25,6 +31,7 @@ public struct Workday: Sendable {
     public private(set) var started: Date
     public private(set) var archive: [String: Agent] = [:]
     public private(set) var completions: [Completion] = []
+    public private(set) var latest: [String: Finish] = [:]
     public private(set) var changed: [String: Date] = [:]
     public private(set) var peak = 0
     private var running: [String: Date] = [:]
@@ -60,7 +67,9 @@ public struct Workday: Sendable {
             if !baseline, agent.parentId == nil {
                 changed[id] = now
                 if current.state == .done, !current.interrupted, let since = running[id] {
-                    completions.append(Completion(agentID: id, project: agent.project, since: since, at: now))
+                    let completion = Completion(agentID: id, project: agent.project, since: since, at: now)
+                    completions.append(completion)
+                    latest[id] = Finish(agent: snapshot, completion: completion)
                 }
             }
             if agent.state == .working && running[id] == nil { running[id] = now }
@@ -78,6 +87,7 @@ public struct Workday: Sendable {
 
     public mutating func remove(where excluded: (Agent) -> Bool) {
         var removed = Set(archive.values.filter(excluded).map(\.id))
+        for (id, result) in latest where excluded(result.agent) { removed.insert(id) }
         // A session can change worktrees. Drop its history if any earlier location is hidden.
         for frame in frames {
             for (id, value) in frame.members where !removed.contains(id) {
@@ -90,7 +100,7 @@ public struct Workday: Sendable {
             }
         }
         guard !removed.isEmpty else { return }
-        for id in removed { archive[id] = nil; running[id] = nil; changed[id] = nil }
+        for id in removed { archive[id] = nil; running[id] = nil; changed[id] = nil; latest[id] = nil }
         completions.removeAll { removed.contains($0.agentID) }
         for i in frames.indices {
             frames[i].members = frames[i].members.filter { !removed.contains($0.key) }
@@ -125,6 +135,6 @@ public struct Workday: Sendable {
 
     public var finished: [Agent] {
         var ids = Set<String>()
-        return completions.reversed().compactMap { ids.insert($0.agentID).inserted ? archive[$0.agentID] : nil }
+        return completions.reversed().compactMap { ids.insert($0.agentID).inserted ? latest[$0.agentID]?.agent : nil }
     }
 }

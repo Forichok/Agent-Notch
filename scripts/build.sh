@@ -2,7 +2,7 @@
 # Builds build/AgentsNotch.app with plain swiftc (no SwiftPM, no Xcode project).
 # Needs a working toolchain: Xcode selected via xcode-select (or DEVELOPER_DIR), license accepted.
 set -eu
-VERSION="${VERSION:-0.8.0}"
+VERSION="${VERSION:-0.9.0}"
 BUILD_NUMBER="$VERSION"
 cd "$(dirname "$0")/.."
 SOURCE_REVISION=$(git rev-parse HEAD 2>/dev/null || echo unversioned)
@@ -76,6 +76,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Agent Notch selects the terminal tab for the session you open.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Share agent status with paired iPhones and iPads when mobile access is on.</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHumanReadableCopyright</key><string>© 2026 Nikita Udalov. MIT License.</string>

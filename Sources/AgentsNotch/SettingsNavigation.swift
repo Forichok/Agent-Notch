@@ -53,11 +53,13 @@ extension SettingsSection {
         switch self {
         case .appearance:
             [SettingsText.theme, SettingsText.panorama, SettingsText.islandStyle, SettingsText.islandPreview, SettingsText.marks, SettingsText.vendorIcons, SettingsText.card, SettingsText.inRow,
-             WidgetMenuText.title, WidgetMenuText.style, WidgetMenuText.size, SettingsText.markSize, Loc.t("Detail level", "Подробность"), SettingsText.presetHelp] + ThemeID.allCases.map(SettingsText.theme)
+             WidgetMenuText.title, WidgetMenuText.style, WidgetMenuText.size, WidgetMenuText.processLoad,
+             SettingsText.markSize, Loc.t("Detail level", "Подробность"), SettingsText.presetHelp] + ThemeID.allCases.map(SettingsText.theme)
                 + RowPart.allCases.map { SettingsText.name($0.rawValue) }
                 + CardTab.allCases.map { SettingsText.name($0.rawValue) }
         case .list:
             [SettingsText.sorting, SettingsText.groupProjects, SettingsText.tree, SettingsText.titleSource,
+             SettingsText.processLoad, Loc.t("Processor and memory", "Загрузка процессора и оперативная память"), "RAM", "CPU",
              SettingsText.showFinished, SettingsText.finished, SettingsText.wing, SettingsText.wingContent, SettingsText.maxMarks,
              SettingsText.grouping, SettingsText.separate, SettingsText.vendors, SettingsText.claude, SettingsText.codex, SettingsText.glm]
         case .requests:
@@ -77,7 +79,8 @@ extension SettingsSection {
              HouseText.pinchZoom, Loc.t("Wallpaper", "Обои")]
         case .connection:
             [SettingsText.claudeCode, SettingsText.codex, SettingsText.zcode, SettingsText.glm, SettingsText.hidden,
-             SettingsText.windowsAccess, Loc.t("Accessibility", "Универсальный доступ"), Loc.t("Hooks", "Хуки")]
+             SettingsText.windowsAccess, Loc.t("Accessibility", "Универсальный доступ"), Loc.t("Hooks", "Хуки"),
+             Loc.t("iPhone and iPad widgets", "Виджеты iPhone и iPad"), "Orca", "QR"]
         case .general:
             [SettingsText.login, Loc.t("Keep awake", "Без сна"), UpdateText.title, SettingsText.resetAll,
              SettingsText.about, SettingsText.version, KeepAwakeText.passwordless, Loc.t("Sleep", "Сон"), "GitHub"]
@@ -99,6 +102,10 @@ extension SettingsSection {
         if title.localizedCaseInsensitiveCompare(query) == .orderedSame { return hit(summary, 0) }
         if matches(title) { return hit(terms.first(where: matches) ?? summary, 1) }
         if let exact = terms.first(where: { $0.localizedCaseInsensitiveCompare(query) == .orderedSame }) { return hit(exact, 2) }
+        if self == .appearance, matches(WidgetMenuText.processLoad + " RAM " + WidgetMenuText.title
+            + Loc.t(" processor memory", " процессор оперативная память")), !matches(WidgetMenuText.title) {
+            return hit(WidgetMenuText.processLoad, 3)
+        }
         if self == .appearance, matches(SettingsText.islandStyle + " " + SettingsText.islandPreview + " "
                 + SettingsText.blackIsland + " " + Loc.t("notch island theme hover", "чёлка челка челки островок тема наведение")) {
             return hit(SettingsText.islandStyle, 3)

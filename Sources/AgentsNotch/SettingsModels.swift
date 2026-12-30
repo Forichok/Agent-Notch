@@ -139,6 +139,17 @@ struct WidgetPrefs: Codable, Equatable {
     var size: WidgetSize = .medium
     /// nil follows the app's theme; a theme here dresses only the widget.
     var style: ThemeID?
+    var showProcessLoad = false
+}
+
+extension WidgetPrefs {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+        size = try values.decode(WidgetSize.self, forKey: .size)
+        style = try values.decodeIfPresent(ThemeID.self, forKey: .style)
+        showProcessLoad = try values.decodeIfPresent(Bool.self, forKey: .showProcessLoad) ?? false
+    }
 }
 
 /// Where the widget was left: the display and the top-left corner, relative to that display's visible frame.

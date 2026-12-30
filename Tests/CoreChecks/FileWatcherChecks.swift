@@ -3,6 +3,7 @@ import Foundation
 
 struct FileWatcherChecks {
     func changedPathsAndLiveness() throws {
+        try openLogTail()
         let home = URL(fileURLWithPath: "/tmp/an06-check-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
         let dir = home.appendingPathComponent(".claude/projects/p")
@@ -35,6 +36,50 @@ struct FileWatcherChecks {
         XCTAssertEqual(scanner.poll(changes: .paths([live.path]))!.first { $0.id == "first" }?.state, .working)
     }
 
+    // macOS can hold both the coarse and the file event until the writer closes its handle.
+    private func openLogTail() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("notch-open-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let dir = home.appendingPathComponent(".claude/projects/p")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let active = dir.appendingPathComponent("active.jsonl")
+        let done = dir.appendingPathComponent("done.jsonl")
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let start = #"{"type":"user","timestamp":"\#(stamp)","message":{"content":"work"}}"# + "\n"
+        let end = #"{"type":"assistant","timestamp":"\#(stamp)","message":{"stop_reason":"end_turn","content":[]}}"# + "\n"
+        try Data(start.utf8).write(to: active)
+        try Data((start + end).utf8).write(to: done)
+        let scanner = LogScanner(home: home, execRuns: { [] }, rolloutParents: { [:] })
+        let before = try XCTUnwrap(scanner.poll(changes: .full))
+        XCTAssertEqual(before.filter { $0.state.isLive }.map(\.id), ["active"])
+        var stats: [String] = [], opened: [String] = [], listed: [String] = []
+        scanner.didStat = { stats.append($0) }
+        scanner.didOpenTail = { opened.append($0) }
+        scanner.didList = { listed.append($0) }
+        _ = scanner.poll(changes: .activeLogs)
+        XCTAssertEqual(stats.map { URL(fileURLWithPath: $0).lastPathComponent }, ["active.jsonl"])
+        XCTAssertEqual(opened, [], "an unchanged EOF needs only a path stat")
+        XCTAssertEqual(listed, [])
+        stats.removeAll()
+        let writer = try FileHandle(forWritingTo: active)
+        defer { try? writer.close() }
+        try writer.seekToEnd()
+        try writer.write(contentsOf: Data(end.utf8))
+        let after = try XCTUnwrap(scanner.poll(changes: .activeLogs))
+        XCTAssertEqual(after.filter { $0.state == .done }.count, 2)
+        XCTAssertEqual(stats.map { URL(fileURLWithPath: $0).lastPathComponent }, ["active.jsonl", "active.jsonl"],
+                       "a changed file needs a path stat and a descriptor stat")
+        XCTAssertEqual(opened.map { URL(fileURLWithPath: $0).lastPathComponent }, ["active.jsonl"])
+        XCTAssertEqual(listed, [])
+        stats.removeAll()
+        opened.removeAll()
+        _ = scanner.poll(changes: .activeLogs)
+        XCTAssertEqual(stats, [], "finished sessions must leave the set of open writers")
+        XCTAssertEqual(opened, [])
+        XCTAssertEqual(FileChanges.activeLogs.merging(.paths(["/a"])).changedPaths, ["/a"])
+        XCTAssertTrue(FileChanges.paths(["/a"]).merging(.activeLogs).refreshActiveLogs)
+    }
+
     func subagentsAndOldCodexPaths() throws {
         let home = URL(fileURLWithPath: "/tmp/an06-paths-\(UUID().uuidString)").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -54,6 +99,40 @@ struct FileWatcherChecks {
         let missed = old.deletingLastPathComponent().appendingPathComponent("missed.jsonl")
         try "{\"type\":\"session_meta\",\"timestamp\":\"\(stamp)\",\"payload\":{\"id\":\"missed\"}}\n".write(to: missed, atomically: true, encoding: .utf8)
         XCTAssertTrue(scanner.poll(changes: .full)!.contains { $0.id == "missed" })
+
+        try overlappingDirectories()
+    }
+
+    private func overlappingDirectories() throws {
+        let fm = FileManager.default
+        let home = ConfigRoots.physical(fm.temporaryDirectory.appendingPathComponent("an-directories-\(UUID().uuidString)"))
+        defer { try? fm.removeItem(at: home) }
+        let sessions = home.appendingPathComponent(".codex/sessions")
+        let day = sessions.appendingPathComponent("2020/01/01")
+        let claude = home.appendingPathComponent(".claude/projects/p/claude.jsonl")
+        let codex = day.appendingPathComponent("codex.jsonl")
+        let cold = day.appendingPathComponent("cold.jsonl")
+        for dir in [day, claude.deletingLastPathComponent()] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let now = Date()
+        let stamp = ISO8601DateFormatter().string(from: now)
+        try "{\"type\":\"user\",\"timestamp\":\"\(stamp)\",\"message\":{\"content\":\"work\"}}\n"
+            .write(to: claude, atomically: true, encoding: .utf8)
+        try "{\"type\":\"session_meta\",\"timestamp\":\"\(stamp)\",\"payload\":{\"id\":\"codex\"}}\n"
+            .write(to: codex, atomically: true, encoding: .utf8)
+        try Data().write(to: cold)
+        try fm.setAttributes([.modificationDate: now.addingTimeInterval(-86_400)], ofItemAtPath: cold.path)
+        let scanner = LogScanner(home: home, execRuns: { [] }, rolloutParents: { [:] })
+
+        let both = try XCTUnwrap(scanner.poll(now: now, changes: .paths([home.path])))
+        XCTAssertEqual(Set(both.map(\.id)), ["claude", "codex"], "a common ancestor must reach both log roots")
+
+        var stats: [String] = []
+        scanner.didStat = { stats.append($0) }
+        let overlapping = try XCTUnwrap(scanner.poll(now: now, changes: .paths([sessions.path, day.path, codex.path])))
+        XCTAssertEqual(Set(overlapping.map(\.id)), ["claude", "codex"])
+        XCTAssertEqual(stats.filter { $0 == cold.path }.count, 1, "overlapping paths must only enumerate a day once")
     }
 
     func processExitNeedsNoDiskRead() throws {
@@ -253,6 +332,86 @@ extension FileWatcherChecks {
         let execWatcher = FileWatcher(paths: [log]) { _ in }
         XCTAssertTrue(execWatcher.accepts(log))
         XCTAssertFalse(execWatcher.accepts(home.appendingPathComponent("unrelated.jsonl").path))
+
+        try coalescedDirectoryCoverage()
+        try coveredConfigDirectory()
+    }
+
+    private func coveredConfigDirectory() throws {
+        let fm = FileManager.default
+        let home = ConfigRoots.physical(fm.temporaryDirectory.appendingPathComponent("an-config-\(UUID().uuidString)"))
+        defer { try? fm.removeItem(at: home) }
+        let root = home.appendingPathComponent(".codex")
+        let sessions = root.appendingPathComponent("sessions")
+        let sibling = root.appendingPathComponent("other")
+        let scanner = LogScanner(home: home, execRuns: { [] }, rolloutParents: { [:] })
+        func watch() -> FileWatcher {
+            FileWatcher(paths: scanner.watchPaths, shallowPaths: scanner.watchRootPaths) { _ in }
+        }
+        func coarse(_ watcher: FileWatcher, _ flag: UInt32 = 0) -> FileChanges? {
+            watcher.eventChanges(paths: [root.path + "/"], flags: [flag], coalescedDirectories: true)
+        }
+
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        XCTAssertEqual(coarse(watch()), .paths([root.path]), "the log directory might still appear")
+        try fm.createDirectory(at: sessions, withIntermediateDirectories: false)
+        let watcher = watch()
+        XCTAssertFalse(watcher.hasReplacedDirectory)
+        XCTAssertNil(coarse(watcher), "an unrelated config write must not walk the whole session archive")
+        XCTAssertEqual(watcher.eventChanges(paths: [root.path], flags: [0]), .paths([root.path]))
+        XCTAssertEqual(coarse(watcher, UInt32(kFSEventStreamEventFlagRootChanged)), .full)
+        let log = sessions.appendingPathComponent("2026/12/29/new.jsonl").path
+        XCTAssertEqual(watcher.eventChanges(paths: [root.path, sessions.path], flags: [0, 0],
+                                            coalescedDirectories: true), .paths([sessions.path]))
+        XCTAssertEqual(watcher.eventChanges(paths: [log], flags: [UInt32(kFSEventStreamEventFlagItemCreated)]),
+                       .paths([log]))
+
+        try fm.moveItem(at: sessions, to: sibling)
+        XCTAssertEqual(coarse(watcher), .paths([root.path]), "a missing child needs recovery")
+        try fm.createDirectory(at: sessions, withIntermediateDirectories: false)
+        XCTAssertEqual(coarse(watcher), .paths([root.path]), "a different inode needs recovery")
+        XCTAssertTrue(watcher.hasReplacedDirectory, "reinstall the watch even when the path is unchanged")
+        let replacement = watch()
+        XCTAssertFalse(replacement.hasReplacedDirectory)
+        XCTAssertNil(coarse(replacement))
+        try fm.removeItem(at: sessions)
+        try fm.createSymbolicLink(at: sessions, withDestinationURL: sibling)
+        _ = scanner.poll(changes: .full)
+        XCTAssertEqual(coarse(watch()), .paths([root.path]), "a link can retarget while its old sibling still exists")
+    }
+
+    private func coalescedDirectoryCoverage() throws {
+        let fm = FileManager.default
+        let home = ConfigRoots.physical(fm.temporaryDirectory.appendingPathComponent("an-coverage-\(UUID().uuidString)"))
+        defer { try? fm.removeItem(at: home) }
+        let root = home.appendingPathComponent("config")
+        let sessions = root.appendingPathComponent("sessions")
+        let day = sessions.appendingPathComponent("2020/01/01")
+        let future = sessions.appendingPathComponent("future")
+        let execDir = root.appendingPathComponent("exec")
+        let exec = execDir.appendingPathComponent("stdout.jsonl")
+        let linkParent = sessions.appendingPathComponent("repoint")
+        let link = linkParent.appendingPathComponent("linked")
+        let external = home.appendingPathComponent("external")
+        for dir in [day, future, execDir, linkParent, external] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try fm.createSymbolicLink(at: link, withDestinationURL: external)
+        let watcher = FileWatcher(paths: [root.path, sessions.path, future.appendingPathComponent("missing").path, exec.path, link.path],
+                                  shallowPaths: [root.path]) { _ in }
+        let modified = UInt32(kFSEventStreamEventFlagItemIsFile | kFSEventStreamEventFlagItemModified)
+        let renamed = UInt32(kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemRenamed)
+        let dropped = UInt32(kFSEventStreamEventFlagUserDropped)
+        let rollout = day.appendingPathComponent("rollout.jsonl").path
+
+        XCTAssertNil(watcher.eventChanges(paths: [day.path + "/"], flags: [0], coalescedDirectories: true))
+        XCTAssertEqual(watcher.eventChanges(paths: [day.path], flags: [0]), .paths([day.path]), "fallback stream still rescans")
+        XCTAssertEqual(watcher.eventChanges(paths: [rollout], flags: [modified]), .paths([rollout]))
+        XCTAssertEqual(watcher.eventChanges(paths: [day.path], flags: [renamed], coalescedDirectories: true), .paths([day.path]))
+        XCTAssertEqual(watcher.eventChanges(paths: [day.path], flags: [dropped], coalescedDirectories: true), .full)
+        for dir in [home, root, sessions, future, execDir, linkParent] {
+            XCTAssertEqual(watcher.eventChanges(paths: [dir.path], flags: [0], coalescedDirectories: true), .paths([dir.path]))
+        }
     }
 
     func nextFinishedExpiry() throws {

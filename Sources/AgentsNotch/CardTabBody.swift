@@ -7,6 +7,9 @@ struct CardTabBody: View {
     let blocks: [CardBlock]
     let cwd: String?
     var isSubagent = false
+    var focusedFile: String?
+    var focusedTest: LaterEdit?
+    var focusedRerun: LaterEdit?
     let showTab: (CardTab) -> Void
     @Environment(\.theme) private var theme
 
@@ -39,9 +42,37 @@ struct CardTabBody: View {
             case .files: files
             case .prompts: prompts
             case .log:
+                let highlighted = highlightedCommand
+                if hasFocusedRun {
+                    if let command = highlighted {
+                        let rerun = focusedRerun != nil
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label(rerun ? Loc.t("Rerun passed after the edit", "Повтор прошёл после правки")
+                                        : Loc.t("Passed before the edit", "Тест прошёл до правки"),
+                                  systemImage: rerun ? "arrow.clockwise.circle" : "clock.arrow.circlepath")
+                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(rerun ? Ink.working : Ink.waiting)
+                            commandRow(command).padding(.horizontal, 9).background(shape.fill(Ink.inset))
+                            let folder = detail.meta.cwd ?? cwd
+                            if let draft = focusedRerun?.coveragePrompt(in: detail, cwd: folder)
+                                ?? focusedTest?.recheckPrompt(in: detail, cwd: folder) {
+                                HStack {
+                                    heading(rerun ? Loc.t("Check coverage", "Проверить покрытие")
+                                                  : Loc.t("Recheck prompt", "Запрос на перепроверку"))
+                                    Spacer()
+                                    CardCopyButton(value: draft, label: Loc.t("Copy recheck prompt", "Скопировать запрос на перепроверку"))
+                                }
+                                Text(.init(draft)).font(.system(size: 12)).foregroundStyle(Ink.text)
+                                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).lineSpacing(2)
+                            }
+                        }
+                    } else {
+                        CardNotice(icon: "clock", text: Loc.t("This test is outside the visible log.",
+                                                             "Этого теста уже нет в видимой части журнала."))
+                    }
+                }
                 if hasErrors { errors }
-                if hasCommands { commands(limit: 30) }
-                if !hasErrors && !hasCommands {
+                if hasCommands { commands(limit: 30, excluding: highlighted) }
+                if !hasErrors && !hasCommands && !hasFocusedRun {
                     CardNotice(icon: "terminal", text: emptyLog)
                 }
             }
@@ -121,8 +152,18 @@ struct CardTabBody: View {
         }
     }
 
+    private var fileList: (files: [FileChange], highlighted: String?) {
+        guard let focusedFile, let index = detail.files.firstIndex(where: {
+            WorkReading.absolutePath($0.path, cwd: detail.meta.cwd ?? cwd) == focusedFile
+        }) else { return (detail.files, nil) }
+        var files = detail.files
+        let shared = files.remove(at: index)
+        files.insert(shared, at: 0)
+        return (files, shared.path)
+    }
+
     @ViewBuilder private var files: some View {
-        let files = detail.files
+        let (files, highlighted) = fileList
         if files.isEmpty {
             CardNotice(icon: "doc.on.doc", text: Loc.t("No changed files yet", "Изменённых файлов пока нет"))
         } else {
@@ -139,6 +180,10 @@ struct CardTabBody: View {
                 let name = (path as NSString).lastPathComponent
                 let folder = (path as NSString).deletingLastPathComponent
                 HStack(spacing: 7) {
+                    if highlighted == file.path {
+                        Image(systemName: "doc.on.doc").foregroundStyle(Ink.waiting)
+                            .accessibilityLabel(Loc.t("File from the alert", "Файл из сигнала"))
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(Ink.code).lineLimit(2)
@@ -182,9 +227,27 @@ struct CardTabBody: View {
         }
     }
 
-    private func commands(limit: Int) -> some View {
-        let recent = Self.keyed(CardContent.commands(detail, limit: limit)) { ($0.at, $0.command) }
-        return VStack(alignment: .leading, spacing: 8) {
+    private var hasFocusedRun: Bool {
+        tab == .log && blocks.contains(.log) && blocks.contains(.commands) && blocks.contains(.files)
+            && (focusedTest != nil || focusedRerun != nil)
+    }
+
+    private var highlightedCommand: CommandRun? {
+        guard hasFocusedRun else { return nil }
+        if let focusedRerun { return focusedRerun.rerun?.command(in: detail) }
+        return focusedTest?.command(in: detail)
+    }
+
+    @ViewBuilder private func commands(limit: Int, excluding highlighted: CommandRun? = nil) -> some View {
+        let rest = CardContent.commands(detail, limit: limit).filter { $0 != highlighted }
+        let recent = Self.keyed(rest) { ($0.at, $0.command) }
+        if !recent.isEmpty {
+            commandList(recent)
+        }
+    }
+
+    private func commandList(_ recent: [(key: String, value: CommandRun)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             heading(Loc.t("Recent commands", "Последние команды"))
             VStack(spacing: 0) {
                 ForEach(recent, id: \.key) { row in

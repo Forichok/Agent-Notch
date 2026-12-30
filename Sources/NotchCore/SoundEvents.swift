@@ -18,6 +18,13 @@ public enum SoundEvent: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    public var isAttentionRequest: Bool {
+        switch self {
+        case .permissionRequested, .questionAsked, .planProposed: true
+        default: false
+        }
+    }
+
     public static func request(_ event: HookEvent) -> Self {
         if event.isQuestion || event.tool == "AskUserQuestion" || ["elicitation_dialog", "agent_needs_input"].contains(event.notificationType ?? "") { return .questionAsked }
         if event.isPlan || event.tool == "ExitPlanMode" { return .planProposed }
@@ -64,6 +71,12 @@ public struct SoundPrefs: Codable, Equatable, Sendable {
     private static func clamp(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 1 }
 }
 
+/// A poll can change multiple sessions at once. Keep the owner attached until playback.
+public struct AgentSound: Equatable, Sendable {
+    public let agent: Agent
+    public let event: SoundEvent
+}
+
 /// Polls and hooks share this watcher, so one waiting state never sounds twice.
 public struct SoundAgentWatcher: Sendable {
     private var states: [String: AgentState] = [:]
@@ -85,13 +98,13 @@ public struct SoundAgentWatcher: Sendable {
                freshTicket || !Self.sameTool(previous, event) {
                 requests[event.agentKey] = nil
             }
-            requestHooks[event.agentKey] = event
+            requestHooks[event.agentKey] = event.withoutPreview
             requestTickets[event.agentKey] = ticket
         }
         guard requests[event.agentKey] == nil else { return nil }
         answered.remove(event.agentKey)
         requests[event.agentKey] = kind
-        if !event.waitsForAnswer { requestHooks[event.agentKey] = event }
+        if !event.waitsForAnswer { requestHooks[event.agentKey] = event.withoutPreview }
         return kind
     }
 
@@ -109,6 +122,8 @@ public struct SoundAgentWatcher: Sendable {
         forgetRequest(id)
     }
 
+    public func hasResolvedRequest(for id: String) -> Bool { answered.contains(id) }
+
     /// A new user message starts a new turn; late-log suppression belongs to the old one.
     public mutating func resume(_ id: String) {
         answered.remove(id)
@@ -122,13 +137,18 @@ public struct SoundAgentWatcher: Sendable {
     }
 
     public mutating func update(_ agents: [Agent]) -> [SoundEvent] {
+        updateAttributed(agents).map(\.event)
+    }
+
+    public mutating func updateAttributed(_ agents: [Agent]) -> [AgentSound] {
         defer { initialized = true }
-        var result: [SoundEvent] = []
+        var result: [AgentSound] = []
         for agent in agents {
             let previous = states.updateValue(agent.state, forKey: agent.id)
             if agent.state != .waiting, previous == .waiting { answered.remove(agent.id) }
             guard initialized else { continue }
-            if previous == nil, agent.state.isLive { result.append(.agentAppeared) }
+            func emit(_ event: SoundEvent) { result.append(AgentSound(agent: agent, event: event)) }
+            if previous == nil, agent.state.isLive { emit(.agentAppeared) }
             guard previous != agent.state else { continue }
             switch agent.state {
             case .waiting:
@@ -137,18 +157,18 @@ public struct SoundAgentWatcher: Sendable {
                     // Parsers and Hook word the plan ask differently in Russian.
                     let event: SoundEvent = ask == Loc.t("question", "вопрос") || ask.hasPrefix(Loc.t("question:", "вопрос:")) || ask == Loc.t("needs an answer", "нужен ответ") ? .questionAsked
                         : ask == Loc.t("approve plan", "согласовать план") || ask == Loc.t("approve plan", "принять план") ? .planProposed : .permissionRequested
-                    result.append(event)
+                    emit(event)
                     requests[agent.id] = event
                 }
             case .working:
-                if previous == .waiting || previous == .error { result.append(.agentResumed) }
-                else if previous == .done { result.append(.agentStarted) }
+                if previous == .waiting || previous == .error { emit(.agentResumed) }
+                else if previous == .done { emit(.agentStarted) }
                 forgetRequest(agent.id)
             case .error:
-                result.append(.agentError)
+                emit(.agentError)
                 forgetRequest(agent.id)
             case .done:
-                if previous != nil && !agent.interrupted { result.append(.agentFinished) }
+                if previous != nil && !agent.interrupted { emit(.agentFinished) }
                 forgetRequest(agent.id)
             }
         }

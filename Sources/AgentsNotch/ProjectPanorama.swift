@@ -21,8 +21,8 @@ struct ProjectPanorama: View {
     private var running: Bool { active && replayDate == nil && !reduceMotion }
 
     var body: some View {
-        TimelineView(SurfaceSchedule(interval: 900, active: active && replayDate == nil)) { tick in
-            scene(date: replayDate ?? tick.date)
+        SurfaceTimeline(every: 900, active: replayDate == nil) { tick in
+            scene(date: replayDate ?? tick)
         }
         .onChange(of: running ? HarborTurns(projects) : nil) { previous, current in
             guard let previous, let current else { fireworks = [:]; return }
@@ -60,8 +60,8 @@ struct ProjectPanorama: View {
                 houses: houses, reach: Harbor.reach(spacing: slot / scale))
             ZStack(alignment: .leading) {
                 strip.equatable().allowsHitTesting(false).accessibilityHidden(true)
-                TimelineView(SurfaceSchedule(interval: 0.25, active: running)) { tick in
-                    let frame = running ? Harbor.frame(tick.date) : (reduceMotion ? 0 : max(0, replayFrame))
+                SurfaceTimeline(every: 0.25, active: running) { tick in
+                    let frame = running ? Harbor.frame(tick) : (reduceMotion ? 0 : max(0, replayFrame))
                     let bursts = running ? fireworks : (reduceMotion ? [:] : replayBursts)
                     let visit = houses.first { $0.hovered && $0.id == visiting }
                     ZStack {

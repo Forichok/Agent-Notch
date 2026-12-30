@@ -19,6 +19,11 @@ import NotchCore
     let settings = ExpirySettings()
     let names = ExpiryNames()
     let objectWillChange = ExpiryChanges()
+    // Observe the state sent to the two UI consumers without starting AppKit or the hook listener.
+    var reviewRows: [Agent] = []
+    var reminderRows: [Agent] = []
+    func prepareEditTargets(_ rows: [Agent]) { reviewRows = rows }
+    func refreshAttentionReminders(_ rows: [Agent], now: Double) { reminderRows = rows }
 '''+methods.replace('private func ', 'func ')+'}\n'+publication)
 PY
 xcrun swiftc -parse-as-library -I build/obj -L build/obj -lNotchCore -o "$out/expiry-check" "$out/ExpiryHarness.swift" Tests/HouseChecks/expiry-main.swift

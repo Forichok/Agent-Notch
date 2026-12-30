@@ -25,12 +25,28 @@ func publish(_ agents: [Agent]?) {
 let processes = ProcessWatcher {
     DispatchQueue.main.async { publish(scanner.poll(changes: .processes)) }
 }
-let watcher = FileWatcher(paths: scanner.watchPaths, shallowPaths: scanner.watchRootPaths) { changes in
+let receive: @Sendable (FileChanges) -> Void = { changes in
     DispatchQueue.main.async { publish(scanner.poll(changes: changes)) }
 }
+#if PRE_WAL_WATCHER
+let watcher = FileWatcher(paths: scanner.watchPaths, shallowPaths: scanner.watchRootPaths, receive: receive)
+#else
+let watcher = FileWatcher(paths: scanner.watchPaths, shallowPaths: scanner.watchRootPaths,
+                          sqliteDatabasePath: scanner.watchDatabasePath, receive: receive)
+#endif
 publish(scanner.poll(changes: .full))
 let safety = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in publish(scanner.poll(changes: .full)) }
-let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in publish(scanner.poll(changes: watcher.isWatching ? .paths([]) : .full)) }
+#if ACTIVE_LOGS
+let tick = FileChanges.activeLogs
+#else
+let tick = FileChanges.paths([])
+#endif
+#if ACTIVE_LOG_INTERVAL
+let interval = watcher.isWatching ? FileChanges.activeLogInterval : 1.5
+#else
+let interval = 1.5
+#endif
+let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in publish(scanner.poll(changes: watcher.isWatching ? tick : .full)) }
 #else
 publish(scanner.poll())
 let timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in publish(scanner.poll()) }

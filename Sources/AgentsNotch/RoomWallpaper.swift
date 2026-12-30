@@ -57,7 +57,7 @@ final class RoomWallpaper: NSObject {
     var isRunning: Bool { window != nil }
 
     func start() {
-        guard window == nil, !atlasBroken else { return }
+        guard !store.settings.presentationMode, window == nil, !atlasBroken else { return }
         guard let atlas = Self.atlasDirectory else { NSLog("agents-notch: room/atlas not found"); return }
         guard let screen = NSScreen.screens.first else { return }
 
@@ -373,6 +373,7 @@ final class RoomWallpaper: NSObject {
         house = nil
         skBehaviour = nil
         tip.hide()
+        note.hide()
         lastJSON = ""
     }
 

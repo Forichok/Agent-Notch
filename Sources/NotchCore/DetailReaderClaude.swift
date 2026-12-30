@@ -11,9 +11,18 @@ extension DetailState {
             let kind = b["type"] as? String
             if kind == "tool_result" {
                 let id = b["tool_use_id"] as? String
-                result(id, ok: b["is_error"] as? Bool != true, text: Self.text(b["content"]))
+                let text = Self.text(b["content"])
+                let toolResult = r["toolUseResult"] as? Rec
+                let isError = Self.boolean(b["is_error"])
+                let failed = isError == true || Self.boolean(toolResult?["interrupted"]) == true
+                let running = toolResult?["backgroundTaskId"] is String
+                    || text?.hasPrefix("Command running in background with ID:") == true
+                let succeeded = isError == false && text != nil && !running
+                let ok: Bool? = failed ? false : succeeded ? true : nil
+                result(id, ok: ok, text: text, at: r["timestamp"])
+                if ok == true { confirmFiles(id, at: r["timestamp"]) }
                 if let id, let task = taskCreates.removeValue(forKey: id),
-                   let text = Self.text(b["content"]), let taskId = text.firstMatch(#"Task #(\d+)"#) {
+                   let text, let taskId = text.firstMatch(#"Task #(\d+)"#) {
                     if tasks[taskId] == nil { taskOrder.append(taskId) }
                     tasks[taskId] = task
                     if let update = pendingTaskUpdates.removeValue(forKey: taskId) { updateTask(taskId, update) }
@@ -54,7 +63,12 @@ extension DetailState {
                 file(input["file_path"] as? String, added: Self.lines(input["content"]), removed: 0)
             case "NotebookEdit":
                 file(input["notebook_path"] as? String, added: Self.lines(input["new_source"]), removed: 0)
-            case "Bash": command(id, ToolText.full(input), r["timestamp"])
+            case "Bash":
+                let text = ToolText.full(input)
+                let exact = (input["command"] as? String) == text
+                let cwd = input["workdir"] != nil || input["cwd"] != nil
+                    ? Self.executionDirectory(input) : r["cwd"] as? String
+                command(id, text, r["timestamp"], executionDirectory: exact ? cwd : nil)
             default: break
             }
         }

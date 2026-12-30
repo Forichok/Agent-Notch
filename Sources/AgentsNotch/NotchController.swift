@@ -26,7 +26,8 @@ final class NotchController {
     private var bag: Set<AnyCancellable> = []
     /// Opens the prompt picker; set by the app delegate.
     var onPrompts: () -> Void = {}
-    var onDesk: (DeskPage) -> Void = { _ in }
+    var onDesk: (DeskPage, Date?) -> Void = { _, _ in }
+    var onReminder: (AttentionReminder) -> Void = { _ in }
 
     init(store: Store) {
         self.store = store
@@ -58,18 +59,29 @@ final class NotchController {
         list.sizingOptions = [] // resizeList sizes the panel; see DesktopWidget.makePanel
         listPanel.contentView = list
         store.finisher.onNotice = { [weak self] n in self?.showToast(n) }
+        store.onAttentionReminder = { [weak self] in self?.showReminder($0) ?? false }
         store.jumpScreen = { [weak self] in
             guard let self else { return nil }
             return self.notchScreen ?? self.statusItem?.button?.window?.screen ?? self.listPanel.screen
         }
         _ = cardPanel
+        store.settings.$presentationMode.dropFirst().removeDuplicates().sink { [weak self] enabled in
+            guard let self else { return }
+            self.dismissIsland()
+            self.cardPanel.close()
+            self.searching = false
+            self.store.showingShortcut(for: nil)
+            self.store.listShownAt = enabled || !self.listPanel.isVisible ? nil : Date().timeIntervalSince1970
+            if enabled { self.settingsShortcut = nil }
+            else if self.listPanel.isVisible { self.settingsShortcut = SettingsListShortcut(panel: self.listPanel) }
+        }.store(in: &bag)
         store.objectWillChange.merge(with: store.settings.objectWillChange)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.render() }
             .store(in: &bag)
         store.$hooks.map(\.pending).removeDuplicates()
             .sink { [weak self] pending in
-                guard let self, let color = self.wingSignal.update(pending) else { return }
+                guard let self, let color = self.wingSignal.update(pending), !self.store.settings.presentationMode else { return }
                 self.wingHost.pulse(color)
             }
             .store(in: &bag)
@@ -103,8 +115,12 @@ final class NotchController {
         store.activity.update(projects, settings: store.settings)
         store.desk.sync(projects, settings: store.settings)
         let layout = Wing.configuredLayout(projects, cramped: store.forceCramped || store.menuCramped, prefs: store.settings.wingDisplay)
-        let view = WingView(layout: layout).environmentObject(store.settings)
-        let preview = store.settings.islandPreview && !layout.groups.isEmpty
+        let masked = store.settings.presentationMode
+        let view = Group {
+            if masked { PrivateWing(counts: PrivacyCounts(store)) }
+            else { WingView(layout: layout) }
+        }.environmentObject(store.settings)
+        let preview = !masked && store.settings.islandPreview && !layout.groups.isEmpty
         if let a = notchAnchor {
             if statusItem != nil { wingHost.removeFromSuperview() }
             statusItem.map { NSStatusBar.system.removeStatusItem($0) }
@@ -128,10 +144,11 @@ final class NotchController {
             }
             wingHost.frame = NSRect(x: 0, y: 0, width: w, height: 22)
         }
-        listPanel.wantsKey = searching || store.hooks.pending.contains(where: \.needsTyping)
+        listPanel.wantsKey = !masked && (searching || store.hooks.pending.contains(where: \.needsTyping))
         if listPanel.isVisible { placeList() }
         if island.isPreviewing { updatePreview() }
-        if !store.settings.finishToast && island.isReporting { dismissIsland() }
+        if !store.settings.finishToast && island.isFinishing { dismissIsland() }
+        if let reminder = island.reminder, reminder.resolve(in: store) == nil { dismissIsland() }
     }
 
     func dismissIsland() {
@@ -139,7 +156,7 @@ final class NotchController {
     }
 
     private var islandAnchor: IslandAnchor? {
-        guard !listPanel.isVisible, !JumpToast.isShowing,
+        guard !store.settings.presentationMode, !listPanel.isVisible, !JumpToast.isShowing,
               !NSApp.windows.contains(where: { $0.isVisible && $0 is KeyPanel && $0.level > wingPanel.level }) else { return nil }
         if let a = notchAnchor {
             let left = wingPanel.frame.minX
@@ -161,13 +178,24 @@ final class NotchController {
     }
 
     private func showToast(_ n: FinishNotice) {
-        guard store.settings.finishToast else { return }
+        guard store.settings.finishToast, !store.settings.presentationMode else { return }
         wingHost.pulse(.systemMint)
         guard let anchor = islandAnchor else { return }
         island.report(n, at: anchor, settings: store.settings) { [weak self] in
             self?.showList()
-            self?.store.select(n.agent)
+            if n.count == 1 { self?.store.select(n.agent) }
         }
+    }
+
+    private func showReminder(_ id: AttentionReminder) -> Bool {
+        guard !island.isReporting, let anchor = islandAnchor,
+              let agent = id.resolve(in: store)?.agent else { return false }
+        let shown = island.remind(id, agent: agent, at: anchor, settings: store.settings) { [weak self] in
+            guard let self, id.resolve(in: self.store) != nil else { return }
+            self.onReminder(id)
+        }
+        if shown { wingHost.pulse(.systemOrange) }
+        return shown
     }
 
     /// Where the wing's left edge would sit if it were drawn in full: MenuWatcher keeps the menu clear of it.
@@ -178,14 +206,16 @@ final class NotchController {
 
     // MARK: list panel
 
-    func openDesk(_ page: DeskPage) {
+    func openDesk(_ page: DeskPage, awaySince: Date? = nil) {
+        guard !store.settings.presentationMode else { showList(); return }
         dismissIsland()
         hideList()
-        onDesk(page)
+        onDesk(page, awaySince)
     }
 
     func visit(_ destination: DeskDestination) {
         showList()
+        guard !store.settings.presentationMode else { return }
         store.destination = destination
     }
 
@@ -202,8 +232,10 @@ final class NotchController {
         listActivity.setActive(true)
         listPanel.orderFrontRegardless()
         SoundPlayer.shared.play(.listOpened, settings: store.settings)
-        settingsShortcut = SettingsListShortcut(panel: listPanel)
-        store.listShownAt = Date().timeIntervalSince1970
+        if !store.settings.presentationMode {
+            settingsShortcut = SettingsListShortcut(panel: listPanel)
+            store.listShownAt = Date().timeIntervalSince1970
+        }
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.hideList() }
         }
@@ -255,6 +287,19 @@ final class NotchController {
             i.tag = tag
             i.isEnabled = enabled
             if let on { i.state = on ? .on : .off }
+        }
+        let masked = store.settings.presentationMode
+        let privacy = menu.addItem(withTitle: masked ? ScreenPrivacy.reveal : ScreenPrivacy.enable,
+                                   action: #selector(MenuAction.run), keyEquivalent: "")
+        let toggle = MenuAction { [weak self] in self?.store.settings.presentationMode.toggle() }
+        privacy.image = NSImage(systemSymbolName: masked ? "eye" : "eye.slash", accessibilityDescription: nil)
+        privacy.target = toggle
+        privacy.representedObject = toggle
+        menu.addItem(.separator())
+        if masked {
+            menu.addItem(withTitle: Loc.t("Quit", "Выйти"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            NSMenu.popUpContextMenu(menu, with: event, for: wingHost)
+            return
         }
         let settingsItem = menu.addItem(withTitle: SettingsText.window, action: #selector(SettingsWindow.show), keyEquivalent: ",")
         settingsItem.target = SettingsWindow.shared

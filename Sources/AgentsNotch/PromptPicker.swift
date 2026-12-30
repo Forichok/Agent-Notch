@@ -131,7 +131,7 @@ final class PromptPicker {
     func toggle() { panel.isVisible ? close() : show() }
 
     func show() {
-        guard !panel.isVisible else { return }
+        guard !settings.presentationMode, !panel.isVisible else { return }
         let front = NSWorkspace.shared.frontmostApplication
         target = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         model.query = ""

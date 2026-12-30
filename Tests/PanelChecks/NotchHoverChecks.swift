@@ -115,7 +115,8 @@ private func checkNotchClicks() throws {
     let point = panel.convertPoint(fromScreen: NSPoint(x: 864, y: 1101))
     panel.setFrameOrigin(NSPoint(x: 20, y: 20))
     panel.alphaValue = 0.02
-    panel.orderFrontRegardless()
+    panel.ignoresMouseEvents = true
+    panel.orderBack(nil)
     defer { panel.orderOut(nil) }
     for (type, flags) in [(NSEvent.EventType.leftMouseDown, NSEvent.ModifierFlags()),
                           (.leftMouseDown, .control), (.rightMouseDown, [])] {

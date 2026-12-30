@@ -29,7 +29,14 @@ final class DesktopWidget: NSObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.place() }
             .store(in: &subscriptions)
-        store.$hooks.map { $0.pending.contains(where: \.needsTyping) }.removeDuplicates().receive(on: RunLoop.main)
+        self.settings.$presentationMode.dropFirst().sink { [weak self] enabled in
+            guard enabled, let self else { return }
+            self.card?.close()
+            self.model.selected = nil
+            self.model.armEpoch += 1
+        }.store(in: &subscriptions)
+        store.$hooks.combineLatest(self.settings.$presentationMode)
+            .map { !$1 && $0.pending.contains(where: \.needsTyping) }.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] typing in
                 guard let panel = self?.panel else { return }
                 panel.wantsKey = typing
@@ -53,6 +60,7 @@ final class DesktopWidget: NSObject {
 
     /// Switched off, the widget lets go of its window and views, so nothing keeps ticking.
     private func hide() {
+        activity.setActive(false)
         card?.close()
         card = nil
         panel?.orderOut(nil)
@@ -83,7 +91,7 @@ final class DesktopWidget: NSObject {
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: panel)
-        let view = ActiveSurface(activity: activity) { DesktopWidgetView(store: store, model: model,
+        let view = ActiveSurface(activity: activity) { DesktopWidgetView(store: store, model: model, observeProcesses: true,
                                      onSize: { [weak self] in self?.resize($0) },
                                      onDrag: { [weak self] ended in self?.drag(ended: ended) },
                                      openSettings: { SettingsWindow.shared.open(.appearance) }) }
@@ -103,7 +111,7 @@ final class DesktopWidget: NSObject {
 
     /// A question or a plan has a text field, and a panel only takes typing when it may become key.
     private func updateKey() {
-        panel?.wantsKey = store.hooks.pending.contains(where: \.needsTyping)
+        panel?.wantsKey = !settings.presentationMode && store.hooks.pending.contains(where: \.needsTyping)
     }
 
     /// The view grows down from its top edge; the window follows it.

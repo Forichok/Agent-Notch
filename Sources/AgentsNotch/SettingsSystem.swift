@@ -15,6 +15,7 @@ struct SettingsConnection: View {
 
     var body: some View {
         Form {
+            SettingsMobile()
             Section {
                 hook(.claude)
                 hook(.codex)

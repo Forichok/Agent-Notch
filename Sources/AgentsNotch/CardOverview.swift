@@ -57,6 +57,7 @@ struct CardOverview: View {
     let children: [Agent]
     let brief: CardBrief?
     let loading: Bool
+    var review: LaterEdit?
     let showTab: (CardTab) -> Void
     @Environment(\.theme) private var theme
     @State private var allChildren = false
@@ -152,13 +153,18 @@ struct CardOverview: View {
     }
 
     @ViewBuilder private func results(_ detail: AgentDetail) -> some View {
-        let test = detail.commands.last(where: \.isTest)
-        let showTest = test?.ok != nil && (activity != nil || test != latestCommand)
+        let test = detail.latestTest()
+        let edited = blocks.contains(.files) && (test?.hasLaterEdit(in: detail.files) == true ||
+            (review != nil && test != nil && review?.command(in: detail) == test))
+        let showTest = test?.ok != nil && (edited || activity != nil || test != latestCommand)
         let commit = detail.commands.last { $0.commit != nil && $0.ok != false }?.commit
         if showTest || commit != nil {
             Button { showTab(.log) } label: {
                 HStack(spacing: 10) {
-                    if showTest, let test {
+                    if edited && showTest {
+                        Label(Loc.t("Edited after tests", "Правки после тестов"), systemImage: "clock.arrow.circlepath")
+                            .foregroundStyle(Ink.waiting)
+                    } else if showTest, let test {
                         let passed = test.ok == true
                         Label(passed ? Loc.t("Test passed", "Тест прошёл") : Loc.t("Test failed", "Ошибка теста"),
                               systemImage: passed ? "checkmark.circle" : "xmark.circle")

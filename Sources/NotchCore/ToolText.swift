@@ -25,6 +25,20 @@ enum ToolText {
         guard let kind = p["type"] as? String, kind.hasSuffix("_call"), let name = p["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
         else { return nil }
         let raw = p["arguments"] as? String ?? p["input"] as? String ?? ""
+        if name == "exec" {
+            for (tool, start) in DetailState.literalCalls(in: raw) {
+                if tool == "exec_command" || tool == "shell" {
+                    let input = DetailState.literalArgument(raw[start...])
+                    if let cmd = DetailState.literalShell(input, args: DetailState.args(DetailState.jsonKeys(input))) {
+                        return join("shell", command(cmd))
+                    }
+                } else if tool == "apply_patch" {
+                    let patch = DetailState.stringLiteral(DetailState.literalArgument(raw[start...]))
+                    return join("patch", patch.flatMap { detail("apply_patch", ["input": $0]) })
+                }
+            }
+            return nil
+        }
         if let data = raw.data(using: .utf8), let args = try? JSONSerialization.jsonObject(with: data) as? Rec {
             return summary(name, ["command": args["cmd"] ?? args["command"] as Any, "path": args["path"] as Any].compactMapValues { $0 is NSNull ? nil : $0 })
         }
@@ -32,7 +46,7 @@ enum ToolText {
             return join("shell", command(cmd.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\n", with: "\n")))
         }
         if name == "apply_patch" || raw.contains("*** Begin Patch") { return join("patch", detail("apply_patch", ["input": raw])) }
-        return name == "exec" ? nil : name
+        return name
     }
 
     /// First line of a shell command without a leading `cd <dir> &&`, which says nothing new.

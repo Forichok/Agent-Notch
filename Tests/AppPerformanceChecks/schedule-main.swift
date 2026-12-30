@@ -5,14 +5,14 @@ import SwiftUI
     @MainActor static func main() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         for interval in [0.12, 0.25, 0.5, 1, 60] {
-            for mode in [TimelineScheduleMode.normal, .lowFrequency] {
-                let paused = Array(SurfaceSchedule(interval: interval, active: false).entries(from: start, mode: mode).prefix(10))
-                guard paused == [start] else { print("FAIL hidden surface keeps ticking"); exit(1) }
-                let resumed = Array(SurfaceSchedule(interval: interval, active: true).entries(from: start, mode: mode).prefix(3))
-                // The mount draws at once, then ticks land on shared multiples of the interval.
-                let boundary = ((start.timeIntervalSinceReferenceDate / interval).rounded(.down) + 1) * interval
-                let expected = [start, Date(timeIntervalSinceReferenceDate: boundary), Date(timeIntervalSinceReferenceDate: boundary + interval)]
-                guard resumed.count == expected.count, zip(resumed, expected).allSatisfy({ abs($0.timeIntervalSince($1)) < 0.000001 }) else { print("FAIL visible cadence changed: \(interval)"); exit(1) }
+            let paused = SurfaceSchedule(interval: interval, active: false)
+            guard paused.next(after: start) == nil else { print("FAIL hidden surface keeps ticking"); exit(1) }
+            let resumed = SurfaceSchedule(interval: interval, active: true)
+            let boundary = ((start.timeIntervalSinceReferenceDate / interval).rounded(.down) + 1) * interval
+            guard let first = resumed.next(after: start), let second = resumed.next(after: first),
+                  first > start, abs(first.timeIntervalSinceReferenceDate - boundary) < 0.000001,
+                  abs(second.timeIntervalSince(first) - interval) < 0.000001 else {
+                print("FAIL visible cadence changed: \(interval)"); exit(1)
             }
         }
         checkAlignedPhase()
@@ -22,9 +22,11 @@ import SwiftUI
     /// Marks mounted at different moments must tick together, or each one wakes the window on its own.
     static func checkAlignedPhase() {
         for interval in [0.12, 0.25, 0.5, 1] {
-            let a = Array(SurfaceSchedule(interval: interval, active: true).entries(from: Date(timeIntervalSinceReferenceDate: 1_000.013), mode: .normal).prefix(4))
-            let b = Array(SurfaceSchedule(interval: interval, active: true).entries(from: Date(timeIntervalSinceReferenceDate: 1_000.071), mode: .normal).prefix(4))
-            guard a.count == 4, b.count == 4, a[2] == b[2], a[3] == b[3], abs(a[3].timeIntervalSince(a[2]) - interval) < 0.000001 else {
+            let schedule = SurfaceSchedule(interval: interval, active: true)
+            let a = schedule.next(after: Date(timeIntervalSinceReferenceDate: 1_000.013))
+            let b = schedule.next(after: Date(timeIntervalSinceReferenceDate: 1_000.071))
+            guard let a, a == b, let next = schedule.next(after: a), next > a,
+                  abs(next.timeIntervalSince(a) - interval) < 0.000001 else {
                 print("FAIL timelines mounted apart tick on their own phase: \(interval)"); exit(1)
             }
         }
@@ -44,7 +46,15 @@ import SwiftUI
         settle(0.3)
         guard frames.dates.count == initiallyPaused else { print("FAIL initially hidden surface ticks"); exit(1) }
         activity.setActive(true)
+        // A correct number of frames can still hide a continuously busy display link.
+        // Give this tiny, offscreen probe ample headroom on a loaded test Mac.
+        let start = ProcessInfo.processInfo.systemUptime
+        let cpu = cpuSeconds()
         settle(0.6)
+        let fraction = (cpuSeconds() - cpu) / (ProcessInfo.processInfo.systemUptime - start)
+        guard fraction < 0.35 else {
+            print("FAIL the mounted clock kept a core busy between frames: \(fraction)"); exit(1)
+        }
         guard frames.dates.count >= initiallyPaused + 2 else { print("FAIL mounted timeline did not start"); exit(1) }
         activity.setActive(false)
         settle(0.2)
@@ -56,7 +66,23 @@ import SwiftUI
         guard frames.dates.count >= paused + 2, frames.identities.count == 1 else {
             print("FAIL reopening did not resume the same mounted state"); exit(1)
         }
+        // A request row has no timer label until its last 30 seconds. No parent update
+        // is guaranteed between opening the row and entering that interval.
+        let countdown = Frames()
+        window.contentView = NSHostingView(rootView: DelayedProbe(frames: countdown,
+                                                                  revealAt: Date().addingTimeInterval(0.25)))
+        settle(0.8)
+        guard countdown.dates.count >= 2 else {
+            print("FAIL initially empty countdown never appeared without a parent update"); exit(1)
+        }
         window.close()
+    }
+
+    private static func cpuSeconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+            + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
     }
 }
 
@@ -75,6 +101,24 @@ private struct MountedProbe: View {
         SurfaceTimeline(every: 0.05) { date in
             let _ = frames.record(date, identity: identity)
             Color.clear.frame(width: 32, height: 32)
+        }
+    }
+}
+
+private struct DelayedProbe: View {
+    let frames: Frames
+    let revealAt: Date
+    @State private var identity = UUID()
+    var body: some View {
+        HStack {
+            SurfaceTimeline(every: 0.05) { date in
+                if date >= revealAt {
+                    Text("30").onChange(of: date, initial: true) { _, value in
+                        frames.record(value, identity: identity)
+                    }
+                }
+            }
+            Text("Bash")
         }
     }
 }

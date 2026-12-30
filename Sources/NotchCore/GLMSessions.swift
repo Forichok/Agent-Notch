@@ -118,7 +118,10 @@ public final class GLMSessions: @unchecked Sendable {
                     .appendingPathComponent(name).appendingPathComponent("metadata.json"))
             } else {
                 // ZCode names a session after its first input, or with a title of its own.
-                log.customTitle = LogText.clip(title) ?? (try? db.firstPrompt(id)).flatMap { LogText.clip($0) }
+                log.customTitle = LogText.clip(title)
+                if log.customTitle == nil {
+                    log.prompt = (try? db.firstPrompt(id)).flatMap { LogText.clip($0) }
+                }
             }
             var parts: [Part] = []
             try db.recentParts(id, usage: usage) { parts.append($0) }

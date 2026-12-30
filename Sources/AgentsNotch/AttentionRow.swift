@@ -1,6 +1,10 @@
 import SwiftUI
 import NotchCore
 
+extension EnvironmentValues {
+    @Entry var snapshotComparison = false
+}
+
 /// The list and the desktop widget use the same request controls.
 struct AttentionRow: View {
     let item: AttentionItem
@@ -10,10 +14,14 @@ struct AttentionRow: View {
     var first = false
     var shortcutVisible = false
     var select: ((Agent) -> Void)?
+    var reviewing = false
+    var explaining = false
     @Environment(\.theme) private var theme
 
     @EnvironmentObject private var settings: AppSettings
     @State private var expanded = false
+    @State private var comparing: EditComparisonKey?
+    @Environment(\.snapshotComparison) private var snapshotComparison
 
     private var agent: Agent {
         var agent = item.agent
@@ -26,16 +34,20 @@ struct AttentionRow: View {
 
     var body: some View {
         let a = agent
-        let title = settings.rows.titleSource == .branch ? (a.branch ?? a.title) : a.title
+        let title = reviewing ? settings.deskTitle(a) : settings.rows.titleSource == .branch ? (a.branch ?? a.title) : a.title
         let shape = RoundedRectangle(cornerRadius: theme.id == .pixel ? 0 : max(6, min(theme.rowRadius, 12)),
                                      style: theme.cornerStyle)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 AgentStatusMark(agent: a)
-                Button { RowClick.isDouble ? store.open(a) : (select ?? store.select)(a) } label: {
+                Button {
+                    if !reviewing && RowClick.isDouble { store.open(a) }
+                    else { (select ?? store.select)(a) }
+                } label: {
                     HStack(spacing: 5) {
                         Text(title).font(.system(size: 12, weight: .semibold, design: theme.design))
                             .foregroundStyle(Ink.strong).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                        if reviewing { Image(systemName: "arrow.up.right").accessibilityHidden(true) }
                         if ask == nil, let parent = item.parent {
                             Text("↳ " + parent).lineLimit(1).truncationMode(.middle)
                         }
@@ -48,8 +60,10 @@ struct AttentionRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help([a.vendor.title, item.project, item.parent, a.title, a.branch, a.worktree, ask?.event.cwd ?? a.cwd]
+                .help(reviewing ? Loc.t("Open in the agent window", "Открыть в окне агента") :
+                      [a.vendor.title, item.project, item.parent, a.title, a.branch, a.worktree, ask?.event.cwd ?? a.cwd]
                     .compactMap { $0 }.joined(separator: "  ·  "))
+                AgentProcessColumn(agent: a)
                 if ask == nil {
                     Button(a.state == .waiting ? Loc.t("Answer", "Ответить") : Loc.t("Open", "Открыть")) { store.open(a) }
                         .buttonStyle(Pill(primary: false))
@@ -81,7 +95,28 @@ struct AttentionRow: View {
                     PlanChoices(ask: ask, store: store).id(ask.ticket)
                 } else {
                     Request(event: ask.event, expanded: $expanded)
-                    Choices(ask: ask, store: store, first: first, hint: first && shortcutVisible).id(ask.ticket)
+                    if let change = ask.event.proposedChange {
+                        let plan = store.editReviewPlan(for: ask)
+                        let viewed = plan.key == comparing ? comparing : nil
+                        ProposedChangeView(change: change, previewSmallEdits: reviewing && settings.cardBlockShown(.files),
+                                           comparing: viewed != nil)
+                            .id(ask.ticket)
+                            .onAppear { if snapshotComparison { comparing = plan.key } }
+                            .onChange(of: plan.key) { _, _ in comparing = nil }
+                        if !plan.rows.isEmpty || plan.unavailable {
+                            EditComparison(plan: plan, owner: a, comparing: $comparing)
+                        }
+                        // The controls can move if a peer arrives or disappears under the pointer.
+                        if !explaining {
+                            ArmedRow(key: ReviewKey(ticket: ask.ticket, overlaps: plan.rows.map(\.match), comparing: viewed,
+                                                    unavailable: plan.unavailable), dragging: false) {
+                                Choices(ask: ask, store: store, first: first, hint: first && shortcutVisible,
+                                        canAllow: plan.permits(viewed), comparison: viewed)
+                            }
+                        }
+                    } else if !explaining {
+                        Choices(ask: ask, store: store, first: first, hint: first && shortcutVisible).id(ask.ticket)
+                    }
                 }
             } else {
                 HStack(spacing: 5) {
@@ -93,6 +128,7 @@ struct AttentionRow: View {
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(color)
                 .padding(.top, 1)
             }
+            WidgetProcessLine(agent: item.agent, select: select)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, ask == nil ? 7 : 10)
@@ -103,6 +139,11 @@ struct AttentionRow: View {
                 .allowsHitTesting(false)
         }
         .padding(.horizontal, select == nil ? 9 : 7).padding(.vertical, 3)
+        .onHover { inside in
+            guard inside else { return }
+            if let ask { store.markRequestSeen(DeskRequestID(ask)) }
+            else { store.markWaitingSessionSeen(agent.id) }
+        }
     }
 
     private var status: String {
@@ -119,9 +160,15 @@ private struct Request: View {
     @Binding var expanded: Bool
     @Environment(\.theme) private var theme
 
+    private var command: String {
+        if let paths = event.proposedChange?.filePaths, !paths.isEmpty { return paths.joined(separator: "\n") }
+        if let value = event.full ?? event.plan { return value }
+        if !event.questions.isEmpty { return event.questions.map(\.question).joined(separator: "\n") }
+        return Loc.t("No details supplied", "Нет подробностей")
+    }
+
     var body: some View {
-        let command = event.full ?? event.plan ?? (event.questions.isEmpty ? nil : event.questions.map(\.question).joined(separator: "\n"))
-            ?? Loc.t("No details supplied", "Нет подробностей")
+        let command = command
         let canExpand = command.count > 240 || command.split(separator: "\n", omittingEmptySubsequences: false).count > 8
         VStack(alignment: .leading, spacing: 5) {
             if let tool = event.tool, tool.hasPrefix("mcp__") || tool.count > 10 {
@@ -140,6 +187,11 @@ private struct Request: View {
                 Button(expanded ? Loc.t("Collapse", "Свернуть") : Loc.t("Show details", "Развернуть")) { expanded.toggle() }
                     .font(.system(size: 11, weight: .medium)).buttonStyle(.plain).foregroundStyle(Ink.accent)
             }
+            if event.proposedChange == nil && event.full?.count == 4000 {
+                Text(Loc.t("Only the first 4,000 characters are shown. Check the original in the agent window.",
+                           "Видны первые 4000 символов. Сверьте полный текст в окне агента."))
+                    .font(.system(size: 11)).foregroundStyle(Ink.waiting).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8).padding(.vertical, 7)
@@ -153,6 +205,8 @@ private struct Choices: View {
     let store: Store
     let first: Bool
     let hint: Bool
+    var canAllow = true
+    var comparison: EditComparisonKey?
     @EnvironmentObject private var settings: AppSettings
     @State private var confirming = false
 
@@ -181,13 +235,15 @@ private struct Choices: View {
 
     @ViewBuilder private var decisions: some View {
         // A hint must never change row height while the viewport is deciding if the row fits.
-        Button { store.decide(ask, .allow) } label: {
-            ZStack {
-                Text(SettingsListText.allow(hint: first && !ask.event.needsClick, shortcut: settings.shortcuts.allow)).hidden()
-                Text(SettingsListText.allow(hint: hint && !ask.event.needsClick, shortcut: settings.shortcuts.allow))
+        if ask.event.canAllowFromNotch && canAllow {
+            Button { store.decide(ask, .allow, compared: comparison) } label: {
+                ZStack {
+                    Text(SettingsListText.allow(hint: first && !ask.event.needsClick, shortcut: settings.shortcuts.allow)).hidden()
+                    Text(SettingsListText.allow(hint: hint && !ask.event.needsClick, shortcut: settings.shortcuts.allow))
+                }
             }
+            .buttonStyle(Pill(primary: !ask.event.isRisky))
         }
-        .buttonStyle(Pill(primary: !ask.event.isRisky))
         Button { store.decide(ask, .deny) } label: {
             ZStack {
                 Text(SettingsListText.deny(hint: first, shortcut: settings.shortcuts.deny)).hidden()
@@ -204,5 +260,33 @@ private struct Choices: View {
     private var pass: some View {
         Button(Loc.t("In agent window", "В окне агента")) { store.decide(ask, .pass) }
             .buttonStyle(.plain).foregroundStyle(Ink.secondary).font(.system(size: 11)).fixedSize()
+    }
+}
+
+private struct ReviewKey: Equatable {
+    let ticket: Int
+    let overlaps: [EditOverlap]
+    let comparing: EditComparisonKey?
+    let unavailable: Bool
+}
+
+/// Allow time to read a request before a click can reach freshly presented buttons.
+struct ArmedRow<Key: Equatable, Content: View>: View {
+    let key: Key
+    let dragging: Bool
+    @ViewBuilder var content: () -> Content
+    @State private var armed = false
+
+    var body: some View {
+        content()
+            .allowsHitTesting(armed && !dragging)
+            // Keyboard activation too, while the panel holds focus for a text field.
+            .disabled(!armed || dragging)
+            .onChange(of: key) { _, _ in armed = false }
+            .task(id: key) {
+                armed = false
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                armed = true
+            }
     }
 }

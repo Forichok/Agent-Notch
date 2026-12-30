@@ -15,8 +15,8 @@ struct SettingsRequests: View {
             Section {
                 Toggle(isOn: $settings.workAlerts) {
                     SettingsLabel(SettingsText.workAlerts, hint: Loc.t(
-                        "Checks recent activity locally for repeated failures, file overlaps, quiet sessions and low resources.",
-                        "Ищет повторные сбои, правки одного файла, долгие паузы и нехватку ресурсов. Проверка идёт на этом Mac."))
+                        "Checks this Mac for overlapping edits, changes after tests, repeated failures, long pauses and low resources.",
+                        "На этом Mac отмечает правки после тестов, запросы к одному файлу, повторные сбои, долгие паузы и нехватку ресурсов."))
                 }.toggleStyle(.switch).id(SettingsText.workAlerts)
             }
             SettingsShortcuts(settings: settings)

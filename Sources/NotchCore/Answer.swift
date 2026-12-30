@@ -30,6 +30,20 @@ public struct Question: Equatable, Sendable, Identifiable {
     }
 }
 
+public extension HookEvent {
+    var supportsDenialNote: Bool {
+        isPermission && (vendor == .claude || vendor == .codex) && !isAutomaticReview &&
+            !isQuestion && !isPlan && !answeredElsewhere
+    }
+
+    func denial(with note: String) -> HookDecision? {
+        guard supportsDenialNote else { return nil }
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.utf8.count <= 4096, !text.contains("\u{0}") else { return nil }
+        return .denyWith(message: text)
+    }
+}
+
 public extension HookDecision {
     /// Claude's answers to its questions: the original tool input plus `answers` (question text → label;
     /// several labels of a multi-select joined by ", "). Nil when the event holds no question.

@@ -4,9 +4,40 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+### Changed
+
+- File edits now require a click to allow. If the preview is incomplete, review the change in the agent window or deny it.
+- The widget and notch icons sleep between frames. Closing Settings pauses its previews. On macOS 15 and later, scrolling past a preview pauses it too.
+
+### Added
+
+- See CPU and RAM next to each agent with a known process. Visible rows update every two seconds. Matching link numbers mean Codex sessions share one process and the same readings. Use the chip button beside **Keep awake** to hide the readings.
+- Right-click the Mac desktop widget and choose **CPU and RAM** to show readings there. The widget and the list have separate switches.
+- Press **⌃⌥K** to search by command or file. Each pending request opens beside the results. Preview replacements, file contents and patches before answering. Esc returns to the list.
+- When two agents propose edits to the same file, click **Compare** before allowing one. The card names the recipient and shows who last wrote to the file. A new proposal requires another look.
+- Choose **Deny with a note…** to edit a suggested reply. The local decision log leaves out the note and the code.
+- **Edited after tests** lists files changed since a passing test. See whether another agent ran the same command in the same folder after the edit. Copy a prompt to request a rerun or check coverage.
+- After 30 minutes away, use **Catch up** to find the oldest high-risk request or browse completed work by project. Open cards from Search, Catch up, Alerts and My day. Jump from a repeated failure to the command log.
+- Hide names, requests and replies on the Mac while sharing your screen. Privacy stays on across restarts. Paired mobile devices still show details.
+- Keep only request sounds for one session, get a quiet reminder for an unseen request, and hear one sound when several agents finish together.
+
+### iPhone and iPad preview
+
+- Build the [companion app and widgets](https://github.com/Forichok/Agent-Notch/tree/v0.9.0/Mobile) in Xcode for iOS or iPadOS 17 and later. Tap an agent to open its card and see what changed since your last visit. The Lock Screen shows counts only.
+- On the Mac, open **Settings → Connection → iPhone & iPad** to pair a device and choose which Orca computers to include. Sharing is read-only and off by default. You can also send a one-time snapshot without enabling sharing.
+
 ### Fixed
 
-- Codex subagents and long-running turns could ask you to approve commands that Codex was set to review itself. Agent Notch now checks the active turn in the right session and leaves confirmed automatic reviews to Codex.
+- Codex Desktop cards now show commands, exit codes and file changes from the log. Late results from earlier turns no longer turn a failed test green.
+- A resumed session could inherit test results from an earlier run. My day now keeps the previous result and finish time separate from the active run.
+- A tool finishing without an ID could close multiple requests for the same file. A new request could also interrupt a search.
+- Cards and alerts could show a command or prompt before the agent finished writing the log entry.
+- With many active sessions, the log reader could miss overlapping edits within the ten-minute alert window.
+- Agent Notch now leaves confirmed automatic reviews to Codex, including in subagents and long-running turns.
+- Reading ZCode sessions could keep Agent Notch busy even when nothing had changed. New messages now appear while the database stays open.
+- Search results, request previews and session cards stay readable across all 23 themes. **⌘W** now closes Settings.
 
 ## [0.8.0] - 2026-12-21
 
@@ -148,6 +179,7 @@ First public release.
 - Finish toast, settings with presets, launch at login.
 - Homebrew cask, DMG and zip downloads.
 
+[0.9.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.9.0
 [0.8.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Forichok/Agent-Notch/releases/tag/v0.6.0

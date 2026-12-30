@@ -13,7 +13,6 @@ final class ExpiryChanges { var count = 0; func send() { count += 1 } }
         func receive(_ event: HookEvent, at: Double) {
             var next = harness.hooks
             _ = next.receive(event, ticket: nil, now: at)
-            if next != harness.hooks { harness.hookPublication.record(event, ticket: nil, now: at) }
             harness.hooks = next
             harness.rememberHookOutput()
         }
@@ -26,8 +25,11 @@ final class ExpiryChanges { var count = 0; func send() { count += 1 } }
         expect(harness.objectWillChange.count == 1, "timer publishes hook retention expiry without poll")
         expect(harness.hookExpiryTimer == nil, "expired turn leaves no repeating timer")
         receive(prompt, at: Date().timeIntervalSince1970 - 3599.95)
+        expect(harness.reviewRows == harness.reminderRows && harness.reminderRows.first?.hasPendingAsk == true,
+               "both consumers receive the pending native prompt")
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
         expect(harness.objectWillChange.count == 2, "timer publishes prompt expiry without poll")
+        expect(!harness.reminderRows.contains(where: { $0.hasPendingAsk }), "an expired prompt cannot trigger a reminder")
         receive(prompt, at: Date().timeIntervalSince1970 - 3599.95)
         let obsolete = harness.hookExpiryTimer
         receive(tool, at: Date().timeIntervalSince1970)

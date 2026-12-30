@@ -46,9 +46,20 @@ func run(_ name: String, _ body: () throws -> Void) {
 }
 
 run("day archive and replay") { WorkdayChecks().replay() }
+run("pending edit overlaps") { try EditOverlapChecks().pending() }
+run("recent edit overlaps") { try EditOverlapChecks().recent() }
+run("edits after a passing test") { try LaterEditChecks().timeline() }
+run("Codex Desktop live title") { try DesktopTitleChecks().liveTitle() }
+run("Codex Desktop cold title") { try DesktopTitleChecks().coldTitle() }
+run("Codex Desktop command activity") { DesktopTitleChecks().commandActivity() }
+run("Codex Desktop completion beyond activity tail") { try DesktopTitleChecks().delayedResultOutsideTail() }
+run("confirmed edits and command results") { try checkEvidenceTimes() }
+run("permission denial with a note") { try checkDenialNotes() }
 run("day baselines and interruptions") { WorkdayChecks().interruptions() }
+run("day exec boundaries") { try WorkdayChecks().execFinishes() }
 run("recognizable test commands") { WorkdayChecks().testRuns() }
 run("day project changes") { WorkdayChecks().projectMoves() }
+run("proposed permission changes") { try checkProposedChanges() }
 run("work attention readings") { WorkdayChecks().readings() }
 run("observed limit trends") { WorkdayChecks().limits() }
 run("panel attention") { PanelListingChecks().attention() }
@@ -72,12 +83,9 @@ run("fixtureCodexLegacy") { try sessionFixtures.codexLegacy() }
 run("fixtureResumedReaders") { try sessionFixtures.resumedReaders() }
 run("fixtureTruncatedRecovery") { try sessionFixtures.truncatedRecovery() }
 run("fixtureRotation") { try sessionFixtures.rotation() }
-run("fixtureResumedDiscovery") { try sessionFixtures.resumedDiscoveryExpectedFail() }
-if ProcessInfo.processInfo.environment["NOTCH_EXPECTED_FAIL"] == "1" {
-    run("EXPECTED-FAIL fixtureTruncatedTail") { try sessionFixtures.truncatedTailExpectedFail() }
-} else {
-    print("SKIP EXPECTED-FAIL fixtureTruncatedTail (NOTCH_EXPECTED_FAIL=1 to run)")
-}
+run("fixtureResumedDiscovery") { try sessionFixtures.resumedDiscovery() }
+run("fixtureTruncatedTail") { try sessionFixtures.truncatedTail() }
+run("fixtureLongTruncatedTail") { try sessionFixtures.longTruncatedTail() }
 
 // Most checks assert the Russian copy; LanguageChecks switches to English for its own run.
 Loc.forced = .ru
@@ -94,6 +102,8 @@ run("watcherExecDiscoveryAndExit") { try FileWatcherChecks().processDiscoveryDra
 run("watcherSymlinkRoots") { try FileWatcherChecks().remapsSymlinkedRootsAndStatusDirectories() }
 run("watcherQueuedDrop") { try FileWatcherChecks().queuedDropSurvivesLegacyPoll() }
 run("watcherCanonicalAndLiveDelivery") { try FileWatcherChecks().canonicalEventsAndLiveDelivery() }
+run("watcherSQLiteEvents") { try GLMWatchChecks().sqliteSharedMemoryEvents() }
+run("watcherSQLiteReadAndWrite") { try GLMWatchChecks().readingWALDoesNotWakeFileWatcher() }
 run("watcherExactExecInterests") { try FileWatcherChecks().execInterestsStayOnFiles() }
 run("watcherNarrowRoots") { try FileWatcherChecks().narrowRootsAndInterests() }
 run("watcherRetentionExpiry") { try FileWatcherChecks().nextFinishedExpiry() }
@@ -184,6 +194,17 @@ run("codexExecCardCompletionOnly") { try CodexCardLogChecks().execCompletionWith
 run("codexRolloutCardWebSearch") { try CodexCardLogChecks().rolloutWebSearch() }
 run("codexExecCardWebActions") { try CodexCardLogChecks().execWebActionsAndDeclinedCommand() }
 run("codexCardRunErrors") { try CodexCardLogChecks().codexRunErrors() }
+run("desktop file diffs") { try DesktopFileChecks().parse() }
+run("desktop nested commands") { try DesktopActivityChecks().nestedCommands() }
+run("desktop merged command outcomes") { try DesktopActivityChecks().mergedOutcomes() }
+run("desktop late result from an earlier turn") { try DesktopActivityChecks().previousTurn() }
+run("desktop overlapping command retries") { try DesktopActivityChecks().backgroundRetry() }
+run("desktop unexecuted branch") { try DesktopActivityChecks().nativeOperationsOnly() }
+run("desktop late and unnamed commands") { try DesktopActivityChecks().dynamicCommands() }
+run("desktop mixed cell pending processes") { try DesktopActivityChecks().mixedCellProcesses() }
+run("desktop concurrent test and edit") { try DesktopActivityChecks().concurrentEdit() }
+run("desktop file outcomes") { try DesktopActivityChecks().fileOutcomes() }
+run("desktop quoted tool names") { try DesktopActivityChecks().quotedToolNames() }
 run("detailWorktrees") { try detail.worktrees() }
 run("detailTasksAndBounds") { try detail.tasksAndBounds() }
 run("detailCodexOutputs") { try detail.codexOutputs() }
@@ -206,6 +227,8 @@ run("usageLimits") { try usage.limits() }
 run("usageClaudeLimits") { try usage.claudeLimits() }
 run("usageContext") { try usage.context() }
 run("usageContextOverDefault") { try usage.contextOverDefaultWindow() }
+run("context tail agrees with forward reads") { try ContextTailChecks().matchesForwardReader() }
+run("context tail 4 MiB boundary") { try ContextTailChecks().boundedTail() }
 run("usageSpend") { try usage.spend() }
 
 run("usageIncrementalSpend") { try usage.incrementalSpend() }
@@ -351,6 +374,14 @@ run("soundLibraryBadManifest") { try libraryChecks.rejectsBadManifestAndPaths() 
 run("soundLibraryRollback") { try libraryChecks.rollsBackPersistenceFailure() }
 run("soundLibraryNonFiles") { try libraryChecks.rejectsSymlinkAndNonFile() }
 run("soundLibraryDanglingAndReplacedDirectory") { try libraryChecks.rejectsDanglingManifestAndReplacedDirectory() }
+run("Orca host and session identity") { try OrcaSnapshotChecks().keepsExactHostAndSessionPairs() }
+run("session resources") { try SessionResourcesChecks().run() }
+run("Orca incomplete rows and unknown states") { try OrcaSnapshotChecks().countsIncompleteRowsAndUnknownStates() }
+run("Orca duplicate sessions") { try OrcaSnapshotChecks().handlesDuplicatesWithoutCountingThemTwice() }
+run("Orca response and host coverage") { try OrcaSnapshotChecks().reportsCoverageAndRejectsUnreadableResponses() }
+run("session sound scope", AttentionSoundChecks().scope)
+run("request reminder schedule", AttentionSoundChecks().reminders)
+run("sound attribution", AttentionSoundChecks().attribution)
 let soundChecks = SoundChecks()
 run("soundPresets") { try soundChecks.presets() }
 run("soundPreferences") { try soundChecks.preferences() }

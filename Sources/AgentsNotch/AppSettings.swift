@@ -35,6 +35,14 @@ final class AppSettings: ObservableObject {
 
     @Published var deskFavorites: [String] { didSet { save(deskFavorites, "deskFavorites") } }
     @Published var workAlerts: Bool { didSet { save(workAlerts, "workAlerts") } }
+    /// Only a deliberate exit may uncover private details, including after a relaunch or reset.
+    @Published var presentationMode: Bool {
+        didSet {
+            if presentationMode { SoundPlayer.shared.stop() }
+            save(presentationMode, "presentationMode")
+        }
+    }
+    @Published var showProcessLoad: Bool { didSet { save(showProcessLoad, "showProcessLoad") } }
     @Published var showPanorama: Bool { didSet { save(showPanorama, "showPanorama") } }
     /// The fourth mark style, «Как в теме»: kept apart from «markStyle», which «Терминал» falls back to.
     @Published var themeMarks: Bool { didSet { save(themeMarks, "themeMarks") } }
@@ -94,6 +102,8 @@ final class AppSettings: ObservableObject {
         islandStyle = load("islandStyle", IslandStyle.followApp)
         deskFavorites = load("deskFavorites", [])
         workAlerts = load("workAlerts", true)
+        presentationMode = load("presentationMode", false)
+        showProcessLoad = load("showProcessLoad", true)
         showPanorama = load("showPanorama", true)
         themeMarks = load("themeMarks", false)
         wing = load("wing", WingPrefs())
@@ -143,6 +153,7 @@ final class AppSettings: ObservableObject {
         islandStyle = .followApp
         deskFavorites = []
         workAlerts = true
+        showProcessLoad = true
         showPanorama = true
         themeMarks = false
         wing = WingPrefs()

@@ -1,11 +1,35 @@
 import Foundation
 
+extension FileChange {
+    var confirmedInterval: ClosedRange<Double>? {
+        guard let at, let confirmedAt, at.isFinite, confirmedAt.isFinite, at <= confirmedAt else { return nil }
+        return at...confirmedAt
+    }
+}
+
 /// Minimal facts retained after a log read. No command bodies, prompts or response text.
 public struct WorkReading: Sendable {
     public let contextPercent: Int?
     let failures: Int
     let failedAt: Double?
     let files: [String: Double]
+    let edits: [String: ClosedRange<Double>]
+    let passedTest: TestRunReference?
+    let testIdentity: TestCommandIdentity?
+    let testAttempts: [TestAttempt]
+    let pendingTestAt: Double?
+
+    public var confirmedEdits: [String: Double] { edits.mapValues(\.upperBound) }
+
+    /// Resolve file identities the same way when collecting an alert and when opening its card.
+    public static func absolutePath(_ path: String, cwd: String?) -> String? {
+        guard !path.isEmpty else { return nil }
+        let absolute: String
+        if path.hasPrefix("/") { absolute = path }
+        else if let cwd, cwd.hasPrefix("/") { absolute = cwd + "/" + path }
+        else { return nil }
+        return URL(fileURLWithPath: absolute, isDirectory: false).standardizedFileURL.path
+    }
 
     public init(agent: Agent, detail: AgentDetail?, context: ContextUsage?) {
         if let context, context.windowTokens > 0, context.usedTokens >= 0 {
@@ -23,16 +47,32 @@ public struct WorkReading: Sendable {
             failedAt = nil
         }
         var times = [String: Double]()
+        var completed = [String: ClosedRange<Double>]()
         for file in detail?.files ?? [] {
-            guard let stamp = file.at, stamp >= agent.startedAt, !file.path.isEmpty else { continue }
-            let path: String
-            if file.path.hasPrefix("/") { path = file.path }
-            else if let cwd = agent.cwd, cwd.hasPrefix("/") { path = cwd + "/" + file.path }
-            else { continue }
-            let key = URL(fileURLWithPath: path).standardizedFileURL.path
+            guard let stamp = file.at, stamp >= agent.startedAt,
+                  let key = Self.absolutePath(file.path, cwd: detail?.meta.cwd ?? agent.cwd) else { continue }
             times[key] = max(stamp, times[key] ?? 0)
+            if let interval = file.confirmedInterval,
+               (completed[key]?.upperBound ?? -.infinity) < interval.upperBound { completed[key] = interval }
         }
         files = times
+        edits = completed
+        let currentRun = max(agent.startedAt, agent.promptAt ?? 0)
+        if let detail, let test = detail.latestTest(), let reference = TestRunReference(test),
+           reference.interval.lowerBound >= currentRun {
+            passedTest = reference
+            testIdentity = reference.command(in: detail) == nil ? nil : test.testIdentity
+        } else {
+            passedTest = nil
+            testIdentity = nil
+        }
+        testAttempts = (detail?.commands ?? []).compactMap { command in
+            guard let start = command.at, start.isFinite, start >= currentRun,
+                  let identity = command.testIdentity else { return nil }
+            return TestAttempt(identity: identity, at: start, finishedAt: command.finishedAt,
+                               result: command.ok, passed: command.hasConfirmedStart ? TestRunReference(command) : nil)
+        }
+        pendingTestAt = detail?.pendingCommandAt
     }
 }
 

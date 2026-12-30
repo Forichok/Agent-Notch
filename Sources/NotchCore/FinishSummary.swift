@@ -18,7 +18,20 @@ private enum FinishText {
 public enum FinishSummary {
     /// A `git commit` command, also behind `git -C dir` or `cd x && git commit`.
     static func isCommit(_ c: CommandRun) -> Bool {
-        c.command.range(of: #"\bgit\b[^|;&\n]*\bcommit\b"#, options: .regularExpression) != nil
+        guard c.command.contains("commit"), c.command.contains("git"),
+              let invocation = c.command.components(separatedBy: "&&").last else { return false }
+        let git = #"^\s*(?:[^\s;&|]+/)?git(?:\s+(?:-c|-C)\s+(?:'[^']+'|"[^"]+"|\S+))*\s+commit(?:\s|\z)"#
+        return invocation.range(of: git, options: .regularExpression) != nil
+            && invocation.range(of: #"\s(?:--dry-run|--help|-h)(?:\s|\z)"#, options: .regularExpression) == nil
+    }
+
+    private static func committed(_ c: CommandRun) -> Bool {
+        guard c.ok != false, isCommit(c) else { return false }
+        if c.commit != nil { return true }
+        // A compound shell command can return 0 after a failed commit.
+        let git = c.command.components(separatedBy: "&&")
+        guard git.count == 1 || (git.count == 2 && git[0].trimmingCharacters(in: .whitespaces).hasPrefix("cd ")) else { return false }
+        return c.ok == true && git.last?.contains(where: { "|;\n&".contains($0) }) == false
     }
 
     /// The commands of this run: those stamped before `since` belong to earlier work. Unstamped ones stay.
@@ -31,9 +44,9 @@ public enum FinishSummary {
         detail.files.filter { f in since.map { s in f.at.map { $0 >= s } ?? true } ?? true }
     }
 
-    /// Whether the run made a commit that did not fail.
+    /// Require a successful command or its actual hash. Seeing an invocation is insufficient.
     public static func madeCommit(_ detail: AgentDetail, since: Double?) -> Bool {
-        recent(detail, since: since).contains { isCommit($0) && $0.ok != false }
+        recent(detail, since: since).contains(where: committed)
     }
 
     /// "done · 3 files · tests ✓ · commit abc123". Parts with nothing to say are left out.
@@ -42,14 +55,17 @@ public enum FinishSummary {
         var parts = [FinishText.done]
         let files = recentFiles(detail, since: since)
         if !files.isEmpty { parts.append(FinishText.files(files.count)) }
-        if let test = commands.last(where: { $0.isTest && $0.ok != nil }) {
-            parts.append(test.ok == true ? FinishText.testsOk : FinishText.testsFailed)
+        if let test = detail.latestTest(since: since), let ok = test.ok {
+            if ok && test.hasLaterEdit(in: files) {
+                parts.append(Loc.t("edited after tests", "правки после тестов"))
+            } else {
+                parts.append(ok ? FinishText.testsOk : FinishText.testsFailed)
+            }
         }
         let left = detail.plan.filter { $0.status != .done }.count
         if left > 0 { parts.append(Loc.t("\(left) of \(detail.plan.count) left", "осталось \(left) из \(detail.plan.count)")) }
-        let commit = commands.last(where: { isCommit($0) && $0.ok != false && $0.commit != nil })?.commit
-        if commands.contains(where: { isCommit($0) && $0.ok != false }) {
-            parts.append([FinishText.commit, commit].compactMap { $0 }.joined(separator: " "))
+        if let run = commands.last(where: committed) {
+            parts.append([FinishText.commit, run.commit].compactMap { $0 }.joined(separator: " "))
         }
         return parts.joined(separator: " · ")
     }
@@ -64,9 +80,10 @@ public enum FinishSummary {
 
 /// An agent that went from working to done.
 public struct Finished: Equatable, Sendable {
-    public let agent: Agent
+    public let snapshot: Workday.Finish
+    public var agent: Agent { snapshot.agent }
     /// When it was first seen working in this run; commands older than this are not part of it.
-    public let workedSince: Double
+    public var workedSince: Double { snapshot.completion.since.timeIntervalSince1970 }
 }
 
 /// Spots root sessions that finish. Subagents never count: the parent reports for them.
@@ -82,7 +99,11 @@ public struct FinishWatcher: Sendable {
         for a in Tree.withHelpers(agents) where a.parentId == nil {
             // A pause to ask for permission or an error does not end the run: its start time is kept.
             if a.state != .done { if a.state == .working || working[a.id] != nil { next[a.id] = working[a.id] ?? now } }
-            else if !a.interrupted, let since = working[a.id] { out.append(Finished(agent: a, workedSince: since)) }
+            else if !a.interrupted, let since = working[a.id] {
+                let completion = Workday.Completion(agentID: a.id, project: a.project,
+                    since: Date(timeIntervalSince1970: since), at: Date(timeIntervalSince1970: now))
+                out.append(Finished(snapshot: Workday.Finish(agent: a, completion: completion)))
+            }
         }
         working = next
         return out

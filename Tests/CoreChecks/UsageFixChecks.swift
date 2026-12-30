@@ -64,6 +64,11 @@ struct UsageFixChecks {
         let cache = FileReadCache<Int>()
         var reads = 0
         func load() -> Int { reads += 1; return reads }
+        let concurrent = FileReadCache<Int>()
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            _ = concurrent.read(path: file.path) { concurrent.readCount }
+        }
+        XCTAssertEqual(concurrent.readCount, 1)
         XCTAssertEqual(cache.read(path: file.path, load: load), 1)
         XCTAssertEqual(cache.read(path: file.path, load: load), 1)
         try u.write(file, [u.claude("b")], append: true)

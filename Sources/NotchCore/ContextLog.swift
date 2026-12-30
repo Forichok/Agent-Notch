@@ -30,6 +30,48 @@ enum UsageLog {
         if let newline = data.lastIndex(of: 10) { data = Data(data.prefix(newline + 1)) } else { return [] }
         return records(data)
     }
+    /// Visits complete records newest first until the visitor returns true.
+    static func scanTailReversed(_ path: String, until stop: (Rec) -> Bool) {
+        guard let h = FileHandle(forReadingAtPath: path) else { return }
+        defer { try? h.close() }
+
+        var fragments: [Data] = []
+        func visit(_ prefix: Data) -> Bool {
+            var line = prefix
+            for fragment in fragments.reversed() { line.append(fragment) }
+            fragments.removeAll(keepingCapacity: true)
+            guard !line.isEmpty, let record = try? JSONSerialization.jsonObject(with: line) as? Rec else { return false }
+            return stop(record)
+        }
+
+        do {
+            var offset = try h.seekToEnd()
+            let start = offset > UInt64(tailBytes) ? offset - UInt64(tailBytes) : 0
+            var hasTerminator = false
+            while offset > start {
+                let count = Int(min(offset - start, 64 << 10))
+                offset -= UInt64(count)
+                try h.seek(toOffset: offset)
+                guard let data = try h.read(upToCount: count), data.count == count else { return }
+                let stopped = data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                    var end = bytes.count
+                    for newline in bytes.indices.reversed() where bytes[newline] == 10 {
+                        // Everything after the newest LF may still be under construction.
+                        if hasTerminator, visit(data[(newline + 1)..<end]) { return true }
+                        hasTerminator = true
+                        end = newline
+                    }
+                    if hasTerminator, end > 0 { fragments.append(data[..<end]) }
+                    return false
+                }
+                if stopped { return }
+            }
+            // Only the start of the file establishes a line boundary without an LF.
+            if start == 0, hasTerminator { _ = visit(Data()) }
+        } catch {
+            return
+        }
+    }
     static func tokenInfo(_ record: Rec) -> Rec? {
         guard record["type"] as? String == "event_msg", let p = record["payload"] as? Rec,
               p["type"] as? String == "token_count" else { return nil }

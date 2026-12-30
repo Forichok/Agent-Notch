@@ -83,6 +83,7 @@ enum CodexLine {
             s.startedAt = LogText.time(p["timestamp"]) ?? at
             s.touch(at)
         case "turn_context":
+            if let turn = p["turn_id"] as? String { s.codexTurnId = turn }
             if let m = p["model"] as? String { s.model = m }
             if let e = Effort(p["effort"] as? String) { s.effort = e }
             if let cwd = p["cwd"] as? String { s.cwd = cwd }
@@ -91,15 +92,21 @@ enum CodexLine {
         case "response_item":
             s.touch(at)
             s.ask = nil
+            if p["role"] as? String == "user", s.needsDesktopTitle { s.desktopPrompt = desktopPrompt(r) }
             if let call = ToolText.codexCall(p) { s.activity = call }
         default: break
         }
+    }
+
+    static func desktopPrompt(_ r: Rec) -> String? {
+        LogText.clip(DetailState.prompt(r, vendor: .codex))
     }
 
     private static func meta(_ p: Rec, _ s: inout SessionLog) {
         if let id = p["id"] as? String ?? p["session_id"] as? String { s.id = id }
         if let cwd = p["cwd"] as? String { s.cwd = cwd }
         if let b = (p["git"] as? Rec)?["branch"] as? String { s.branch = b }
+        s.isCodexDesktop = p["originator"] as? String == "Codex Desktop"
         guard let sub = (p["source"] as? Rec)?["subagent"] as? Rec else { return }
         if sub["other"] as? String == "guardian" { s.hidden = true }
         let spawn = sub["thread_spawn"] as? Rec
@@ -113,6 +120,16 @@ enum CodexLine {
     private static func event(_ p: Rec, _ at: Double?, _ s: inout SessionLog) {
         let t = p["type"] as? String ?? ""
         if quiet.contains(t) { return }
+        if t == "item_completed" {
+            if let active = s.codexTurnId, let turn = p["turn_id"] as? String, active != turn { return }
+            if let started = s.turnStartedAt, let at, at < started { return }
+        }
+        if t == "item_completed", let item = p["item"] as? Rec, item["type"] as? String == "CommandExecution" {
+            guard !s.turnEnded, let command = DesktopCommand(item) else { return }
+            s.touch(at)
+            s.activity = ToolText.join("shell", ToolText.command(command.text))
+            return
+        }
         s.touch(at)
         if approvals.contains(t) {
             let cmd = (p["command"] as? [String])?.last ?? p["command"] as? String
@@ -122,6 +139,7 @@ enum CodexLine {
         s.ask = nil
         switch t {
         case "task_started", "user_message":
+            if t == "task_started" { s.codexTurnId = p["turn_id"] as? String }
             s.turnEnded = false
             s.interrupted = false
             s.turnStartedAt = at ?? s.turnStartedAt

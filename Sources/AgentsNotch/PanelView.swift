@@ -27,6 +27,18 @@ struct PanelView: View {
     private var filtering: Bool { searching || scope != .all || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
+        if settings.presentationMode {
+            PrivateSummary(counts: PrivacyCounts(store), theme: theme)
+                .frame(width: Self.width)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(MeasureListHeight())
+                .onPreferenceChange(HeightKey.self, perform: onHeight)
+        } else {
+            fullList
+        }
+    }
+
+    @ViewBuilder private var fullList: some View {
         let projects = store.projects
         let hidden = settings.rows.subagentTree == .hidden
         let agents = PanelActivity.visible(projects, hideChildren: hidden)
@@ -67,6 +79,8 @@ struct PanelView: View {
             if scrolls {
                 ScrollViewReader { proxy in
                     ScrollView { list }
+                        .modifier(ObserveVisibleProcesses(model: store.listResources,
+                                  enabled: active && settings.showProcessLoad))
                         .background(GeometryReader { geometry in
                             Color.clear.preference(key: RequestVisibilityKey.self,
                                 value: RequestVisibility(viewport: geometry.frame(in: .global)))
@@ -74,6 +88,7 @@ struct PanelView: View {
                         .onPreferenceChange(RequestVisibilityKey.self) { visibility in
                             visibleTicket = visibility.visibleTicket
                             store.showingShortcut(for: visibility.visibleTicket)
+                            if active { markSeen(visibility.visibleTicket) }
                         }
                         .onChange(of: usage.selectedVendor) { _, vendor in
                             if vendor != nil { proxy.scrollTo("limits", anchor: .top) }
@@ -100,9 +115,11 @@ struct PanelView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .background(MeasureListHeight())
         }
+        .environment(\.listMonitor, settings.showProcessLoad && !history ? store.listResources : nil)
         .onPreferenceChange(HeightKey.self, perform: onHeight)
         .onChange(of: settings.rows.subagentTree) { _, _ in expanded = [:] }
         .onChange(of: active) { _, visible in
+            if visible { markSeen(visibleTicket) }
             if !visible {
                 if searching { actions.focusSearch(false) }
                 searching = false
@@ -141,6 +158,11 @@ struct PanelView: View {
         .themeSurface(theme).themed(theme)
         .font(.system(size: 12, design: theme.design))
         .foregroundStyle(Ink.text)
+    }
+
+    private func markSeen(_ ticket: Int?) {
+        guard let ticket, let ask = store.hooks.pending.first(where: { $0.ticket == ticket }) else { return }
+        store.markRequestSeen(DeskRequestID(ask))
     }
 
     private func searchTarget(step: Int) -> Agent? {
@@ -237,6 +259,7 @@ struct PanelView: View {
                 .accessibilityLabel(Loc.t("Subagents", "Субагенты") + ", \(count)")
                 .help(open ? Loc.t("Collapse subagents", "Свернуть субагентов") : Loc.t("Show subagents", "Показать субагентов"))
             }
+            AgentProcessColumn(agent: root)
         }
         .modifier(SearchMark(active: target == root.id)).id("agent-" + root.id)
         if open {
@@ -247,6 +270,7 @@ struct PanelView: View {
                 Row(indent: true, last: !compactDone && index == kids.count - 1, selected: (searching ? target : store.selected) == child.id,
                     action: { store.select(child) }, open: { store.open(child) }) {
                     RowParts(agent: child, small: true, panel: true)
+                    AgentProcessColumn(agent: child)
                 }
                 .modifier(SearchMark(active: target == child.id)).id("agent-" + child.id)
             }

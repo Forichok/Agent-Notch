@@ -11,7 +11,7 @@ final class SoundPlayer: NSObject, NSSoundDelegate {
 
     func play(_ event: SoundEvent, settings: AppSettings? = nil) {
         let settings = settings ?? .shared
-        guard settings.sounds else { return }
+        guard settings.sounds, !settings.presentationMode else { return }
         enqueue(settings.soundEvents[event], volume: settings.soundEvents.volume, library: settings.soundLibrary)
     }
 

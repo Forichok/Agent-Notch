@@ -1,0 +1,472 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A71000000000000000000001 /* MobileSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000001 /* MobileSnapshot.swift */; };
+		A71000000000000000000002 /* MobileSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000001 /* MobileSnapshot.swift */; };
+		A71000000000000000000003 /* MobileTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000002 /* MobileTransport.swift */; };
+		A71000000000000000000004 /* MobileTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000002 /* MobileTransport.swift */; };
+		A71000000000000000000005 /* harbor.png in Resources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000003 /* harbor.png */; };
+		A71000000000000000000006 /* harbor.png in Resources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000003 /* harbor.png */; };
+		A71000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A72000000000000000000004 /* Assets.xcassets */; };
+		A71000000000000000000008 /* AgentNotchWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A72000000000000000000006 /* AgentNotchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A71000000000000000000009 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A77000000000000000000001 /* InfoPlist.strings */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A73000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A75000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A74000000000000000000002;
+			remoteInfo = AgentNotchWidget;
+		};
+		A73000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A75000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A74000000000000000000001;
+			remoteInfo = AgentNotch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A76000000000000000000004 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A71000000000000000000008 /* AgentNotchWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A72000000000000000000001 /* MobileSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MobileSnapshot.swift; path = ../Sources/NotchCore/MobileSnapshot.swift; sourceTree = SOURCE_ROOT; };
+		A72000000000000000000002 /* MobileTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MobileTransport.swift; path = ../Sources/NotchCore/MobileTransport.swift; sourceTree = SOURCE_ROOT; };
+		A72000000000000000000003 /* harbor.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = harbor.png; path = ../site/media/harbor.png; sourceTree = SOURCE_ROOT; };
+		A72000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A72000000000000000000005 /* AgentNotch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgentNotch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A72000000000000000000006 /* AgentNotchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AgentNotchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A72000000000000000000007 /* AgentNotchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgentNotchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A72000000000000000000008 /* Common.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Common.xcconfig; sourceTree = "<group>"; };
+		A72000000000000000000009 /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
+		A7200000000000000000000A /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
+		A7200000000000000000000B /* SharedKeychain.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SharedKeychain.entitlements; sourceTree = "<group>"; };
+		A7200000000000000000000C /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A7200000000000000000000D /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		A7200000000000000000000E /* Widget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Widget.xcconfig; sourceTree = "<group>"; };
+		A7200000000000000000000F /* UITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = UITests.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A78000000000000000000001 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		A78000000000000000000002 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A78000000000000000000003 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		A78000000000000000000004 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A76000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A76000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A76000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A79000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A78000000000000000000001 /* App */,
+				A78000000000000000000002 /* Shared */,
+				A78000000000000000000003 /* Widget */,
+				A78000000000000000000004 /* UITests */,
+				A79000000000000000000002 /* NotchCore */,
+				A79000000000000000000003 /* Resources */,
+				A79000000000000000000004 /* Config */,
+				A79000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A79000000000000000000002 /* NotchCore */ = {
+			isa = PBXGroup;
+			children = (
+				A72000000000000000000001 /* MobileSnapshot.swift */,
+				A72000000000000000000002 /* MobileTransport.swift */,
+			);
+			name = NotchCore;
+			sourceTree = "<group>";
+		};
+		A79000000000000000000003 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A72000000000000000000004 /* Assets.xcassets */,
+				A72000000000000000000003 /* harbor.png */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A79000000000000000000004 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A72000000000000000000008 /* Common.xcconfig */,
+				A7200000000000000000000D /* App.xcconfig */,
+				A7200000000000000000000E /* Widget.xcconfig */,
+				A7200000000000000000000F /* UITests.xcconfig */,
+				A72000000000000000000009 /* App-Info.plist */,
+				A7200000000000000000000A /* Widget-Info.plist */,
+				A7200000000000000000000B /* SharedKeychain.entitlements */,
+				A77000000000000000000001 /* InfoPlist.strings */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		A79000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A72000000000000000000005 /* AgentNotch.app */,
+				A72000000000000000000006 /* AgentNotchWidget.appex */,
+				A72000000000000000000007 /* AgentNotchUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A74000000000000000000001 /* AgentNotch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7A000000000000000000002 /* Build configuration list for PBXNativeTarget "AgentNotch" */;
+			buildPhases = (
+				A76000000000000000000001 /* Sources */,
+				A76000000000000000000002 /* Frameworks */,
+				A76000000000000000000003 /* Resources */,
+				A76000000000000000000004 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A7B000000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A78000000000000000000001 /* App */,
+				A78000000000000000000002 /* Shared */,
+			);
+			name = AgentNotch;
+			productName = AgentNotch;
+			productReference = A72000000000000000000005 /* AgentNotch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A74000000000000000000002 /* AgentNotchWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7A000000000000000000003 /* Build configuration list for PBXNativeTarget "AgentNotchWidget" */;
+			buildPhases = (
+				A76000000000000000000005 /* Sources */,
+				A76000000000000000000006 /* Frameworks */,
+				A76000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A78000000000000000000002 /* Shared */,
+				A78000000000000000000003 /* Widget */,
+			);
+			name = AgentNotchWidget;
+			productName = AgentNotchWidget;
+			productReference = A72000000000000000000006 /* AgentNotchWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A74000000000000000000003 /* AgentNotchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7A000000000000000000004 /* Build configuration list for PBXNativeTarget "AgentNotchUITests" */;
+			buildPhases = (
+				A76000000000000000000008 /* Sources */,
+				A76000000000000000000009 /* Frameworks */,
+				A7600000000000000000000A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A7B000000000000000000002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A78000000000000000000004 /* UITests */,
+			);
+			name = AgentNotchUITests;
+			productName = AgentNotchUITests;
+			productReference = A72000000000000000000007 /* AgentNotchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A75000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					A74000000000000000000001 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					A74000000000000000000002 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					A74000000000000000000003 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = A74000000000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = A7A000000000000000000001 /* Build configuration list for PBXProject "AgentNotch" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				ru,
+			);
+			mainGroup = A79000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A79000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A74000000000000000000001 /* AgentNotch */,
+				A74000000000000000000002 /* AgentNotchWidget */,
+				A74000000000000000000003 /* AgentNotchUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A76000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A71000000000000000000007 /* Assets.xcassets in Resources */,
+				A71000000000000000000005 /* harbor.png in Resources */,
+				A71000000000000000000009 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A76000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A71000000000000000000006 /* harbor.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7600000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A76000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A71000000000000000000001 /* MobileSnapshot.swift in Sources */,
+				A71000000000000000000003 /* MobileTransport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A76000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A71000000000000000000002 /* MobileSnapshot.swift in Sources */,
+				A71000000000000000000004 /* MobileTransport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A76000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A7B000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A74000000000000000000002 /* AgentNotchWidget */;
+			targetProxy = A73000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		A7B000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A74000000000000000000001 /* AgentNotch */;
+			targetProxy = A73000000000000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		A77000000000000000000001 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A7200000000000000000000C /* ru */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		A7C000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A72000000000000000000008 /* Common.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A7C000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A72000000000000000000008 /* Common.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A7C000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000D /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A7C000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000D /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		A7C000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000E /* Widget.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A7C000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000E /* Widget.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		A7C000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000F /* UITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A7C000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7200000000000000000000F /* UITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A7A000000000000000000001 /* Build configuration list for PBXProject "AgentNotch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7C000000000000000000001 /* Debug */,
+				A7C000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7A000000000000000000002 /* Build configuration list for PBXNativeTarget "AgentNotch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7C000000000000000000003 /* Debug */,
+				A7C000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7A000000000000000000003 /* Build configuration list for PBXNativeTarget "AgentNotchWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7C000000000000000000005 /* Debug */,
+				A7C000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7A000000000000000000004 /* Build configuration list for PBXNativeTarget "AgentNotchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7C000000000000000000007 /* Debug */,
+				A7C000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A75000000000000000000001 /* Project object */;
+}
